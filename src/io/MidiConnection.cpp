@@ -10,6 +10,8 @@ struct MidiConnection::State {
     // UMP and channel messages; only SysEx pays for a full buffer. One producer sequence
     // spans both queues and restores the send order.
     struct Short {
+        // Complete the constructor before SpscQueue checks this nested type (Clang).
+        Short() noexcept {}
         UmpPacket packet;
         std::uint64_t timestampNs = 0, sequence = 0;
         std::uint32_t epoch = 0;
@@ -18,6 +20,7 @@ struct MidiConnection::State {
         bool ump = false;
     };
     struct Long {
+        Long() noexcept {}
         std::array<std::uint8_t, 4096> bytes{};
         std::size_t size = 0;
         std::uint64_t timestampNs = 0, sequence = 0;

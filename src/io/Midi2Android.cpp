@@ -1,5 +1,6 @@
-#include "cyaudio/core/DspTypes.h"
+// Define before any system header; AMidi is resolved with dlsym and gated on API 33.
 #define __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ 1
+#include "cyaudio/core/DspTypes.h"
 #include "detail/Midi2Backend.h"
 #include <amidi/AMidi.h>
 #include <android/api-level.h>
