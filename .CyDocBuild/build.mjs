@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -26,5 +26,22 @@ for (const [name, asset] of Object.entries(pin.readerAssets)) {
 }
 const child = spawn(process.execPath, [resolve(engine, 'tools/cli.mjs'), args.includes('--check') ? 'check' : 'build',
   resolve(workspace, 'cydoc.config.json')], { cwd: workspace, stdio: 'inherit', windowsHide: true });
-child.on('error', error => { console.error(error.message); process.exitCode = 1; });
-child.on('exit', code => { process.exitCode = code ?? 1; });
+const code = await new Promise((accept, reject) => {
+  child.on('error', reject);
+  child.on('close', accept);
+});
+if (code !== 0) process.exitCode = code ?? 1;
+else {
+  // Application branding is part of generation, never a hand edit to the export.
+  const config = JSON.parse(await readFile(resolve(workspace, 'cydoc.config.json'), 'utf8'));
+  const entry = resolve(workspace, config.out, 'Documentation.html');
+  const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+  const html = await readFile(entry, 'utf8');
+  if (!html.includes('<title>CyDoc — Documentation</title>')) throw new Error('Review the upstream reader template before branding it');
+  await writeFile(entry, html.replace('<html lang="fr">', `<html lang="${escape(config.defaultLocale)}">`)
+    .replace('<title>CyDoc — Documentation</title>', `<title>${escape(config.name)} — Documentation</title>`)
+    .replace('CyDoc — votre documentation, partout. Lecteur local et multilingue pour vos applications.',
+      `${escape(config.name)} — Audio library manual / Manuel de la bibliothèque audio.`)
+    .replace('Activez JavaScript pour utiliser le lecteur de documentation CyDoc.',
+      'Enable JavaScript to read this manual. / Activez JavaScript pour lire ce manuel.'));
+}

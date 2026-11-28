@@ -4,8 +4,11 @@ title: Lifetimes and failures
 description: Prepare resources and separate control from audio ownership.
 section: Reference
 order: 9
-revision: 1
+revision: 2
 parent: api
+previous: api
+next: troubleshooting
+kind: guide
 ---
 
 ## Separate owners {#owners}

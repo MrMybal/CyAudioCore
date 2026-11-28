@@ -4,8 +4,11 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 1
+revision: 2
 parent: overview
+previous: audio
+next: midi
+kind: guide
 ---
 
 ## Select the right boundary {#files}
@@ -45,3 +48,13 @@ Enqueue `TransportAction::play` from the single control producer; `AudioTranspor
 Prepare `BackgroundRecorder` with file format, encoding, maximum block size and queue capacity. Its audio producer calls `push`; a block is accepted or rejected as a whole. Monitor `droppedBlocks()`. After stopping the producer, call `finish()` on the control owner to drain/join the worker and finalize the file. Destruction is not an audio-thread operation.
 
 Memory sources, PCM proxies, waveform caches and instrument assets use the same public [buffers and ownership conventions](doc:api#buffers).
+
+## Follow the samples {#signal-flow}
+
+The `ReadAheadSource` worker reads and decodes the file. The transport consumes prepared frames; the device callback receives the application engine’s output. Connections show data transfer, not blocking calls. This graph explains the design: CyAudioCore does not wire these objects automatically.
+
+```graph
+{"id":"playback-flow","title":"Playback: file to callback","controls":"minimal","nodes":[{"id":"file","title":"File · worker","description":"Read and decode outside the callback.","x":0,"y":0,"outputs":[{"id":"decoded","label":"PCM","type":"data"}],"link":"doc:sources#files"},{"id":"read-ahead","title":"ReadAheadSource","description":"Prepared pages; prefill before playback.","x":290,"y":0,"inputs":[{"id":"decoded","label":"PCM","type":"data"}],"outputs":[{"id":"frames","label":"Frames","type":"float"}],"link":"doc:sources#playback"},{"id":"transport","title":"AudioTransport","description":"Consume the source and apply transport commands on the audio owner.","x":580,"y":0,"inputs":[{"id":"frames","label":"Frames","type":"float"}],"outputs":[{"id":"output","label":"Output","type":"float"}],"link":"doc:setup#first-block"},{"id":"callback","title":"Callback · audio","description":"The application engine writes device output without waiting for the worker.","x":870,"y":0,"inputs":[{"id":"output","label":"Output","type":"float"}],"link":"doc:audio#callback"}],"links":[{"from":["file","decoded"],"to":["read-ahead","decoded"]},{"from":["read-ahead","frames"],"to":["transport","frames"]},{"from":["transport","output"],"to":["callback","output"]}]}
+```
+
+**Explore graph** enables pan and zoom; Escape leaves that mode. The **text view** supplies each node’s description and documentation link without manipulating the canvas. If data runs short, see [underrun troubleshooting](doc:troubleshooting#underruns).

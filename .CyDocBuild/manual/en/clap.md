@@ -4,8 +4,11 @@ title: Use CLAP extensions
 description: Negotiate stable capabilities and host services.
 section: Plugins
 order: 7
-revision: 1
+revision: 2
 parent: plugins
+previous: plugins
+next: workers
+kind: guide
 ---
 
 ## Query capabilities {#capabilities}

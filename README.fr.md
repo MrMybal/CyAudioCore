@@ -28,6 +28,12 @@ Assemblez un flux audio depuis une source en mémoire ou un fichier, pilotez sa 
 
 Les buffers, vues et traitements numériques sont ceux de CyDSP. Les SDK de périphériques, codecs et plugins restent privés. Préparez les ressources sur le thread de contrôle avant le traitement audio ; conservez les objets et buffers empruntés pendant toute leur utilisation.
 
+## Prendre en main la bibliothèque
+
+Commencez par [compiler et lier](https://mrmybal.github.io/CyAudioCore/#/fr/setup), puis suivez le tutoriel [Premier bloc audio](https://mrmybal.github.io/CyAudioCore/#/fr/quickstart). Il vérifie un rendu en mémoire avant de connecter l’audio ou de charger des plugins. Le [dépannage](https://mrmybal.github.io/CyAudioCore/#/fr/troubleshooting) part des erreurs CMake, du silence, des underruns et des problèmes de workers.
+
+Le [lecteur hors ligne](Documentation/Documentation.html#/fr/overview) s’ouvre depuis un checkout ou une installation locale. Conservez tout le dossier `Documentation/` ; aucun serveur ni Node.js n’est nécessaire à la lecture. Sur GitHub, utilisez les liens du manuel hébergé.
+
 ## Fonctionnalités
 
 - **Périphériques audio** : miniaudio par défaut ; PortAudio optionnel derrière les mêmes API. Le fournisseur d’E/S et le backend système se sélectionnent séparément.
@@ -102,7 +108,7 @@ CyAudioCore utilise la [licence MIT](LICENSE). Les dépendances conservent leurs
 | [sratom](https://github.com/lv2/sratom) | [ISC](third_party/licenses/sratom.txt) | Sérialisation Atom/RDF privée pour LV2. |
 | [zix](https://github.com/drobilla/zix) | [ISC](third_party/licenses/zix.txt) | Primitives privées utilisées par LV2. |
 | [ysfx](https://github.com/jpcima/ysfx) | [Apache-2.0 AND Zlib AND MIT AND ISC AND (GPL-2.0-or-later WITH Bison-exception-2.2)](third_party/licenses/ysfx.txt) | Runtime privé JSFX/EEL2 ; les composants embarqués et l’exception du parseur Bison conservent leurs notices complètes. |
-| [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](Documentation/DocData/assets/licenses/CyDoc.txt) | Lecteur de documentation et génération uniquement ; indépendant du runtime audio. |
+| [CyDoc 0.2.0](https://github.com/MrMybal/CyDoc/tree/9837f815cdaa67e3206f68e15d04f4700f040dbf) | [MIT](Documentation/DocData/assets/licenses/CyDoc.txt) | Lecteur de documentation et génération uniquement ; indépendant du runtime audio. |
 
 ## Références et liens
 

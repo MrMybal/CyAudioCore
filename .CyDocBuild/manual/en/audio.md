@@ -4,8 +4,11 @@ title: Connect audio
 description: Select a provider, backend and prepared callback.
 section: Guides
 order: 2
-revision: 1
+revision: 2
 parent: overview
+previous: quickstart
+next: sources
+kind: guide
 ---
 
 ## Provider and system backend {#providers}
@@ -40,6 +43,9 @@ cyaudio::Status openSilentAudio(cyaudio::AudioDeviceManager& audio,
         }, nullptr);
 }
 ```
+
+**Expected result:** `Status::ok` means the stream opened; this example deliberately produces silence. It does not connect the tutorial’s transport. To play samples, call your prepared engine inside the callback and fill its output view. Start at a low level with a suitable signal; the tutorial’s constant `0.25` is only an in-memory check. See [audio troubleshooting](doc:troubleshooting#silent-audio).
+
 
 Callbacks use float32 `AudioBlock` views. The private adapter handles native layouts and splits native blocks larger than `maxCallbackFrames` into prepared chunks. Missing input is represented by silence. `activeInputChannels` and `activeOutputChannels` select physical channels; their order determines application channel order. Unselected outputs are silent.
 

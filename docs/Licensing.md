@@ -92,8 +92,8 @@ See [build options and platform dependencies](PortAudio.fr.md).
 
 ## Documentation reader
 
-The generated manual uses CyDoc 0.1.0, revision
-93f64486d61dae27a94ae1e5a05a20f6edd99914, under MIT. Its exact notice is retained in
+The generated manual uses CyDoc 0.2.0, revision
+9837f815cdaa67e3206f68e15d04f4700f040dbf, under MIT. Its exact notice is retained in
 [the generated reader](../Documentation/DocData/assets/licenses/CyDoc.txt).
 CyDoc is a documentation dependency, separate from the static audio modules.
 The authoring configuration and generator provenance are under `.CyDocBuild`;

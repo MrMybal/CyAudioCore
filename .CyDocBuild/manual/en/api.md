@@ -4,7 +4,10 @@ title: Public modules and buffers
 description: Find the public headers and common audio conventions.
 section: Reference
 order: 8
-revision: 1
+revision: 2
+previous: overview
+next: lifecycle
+kind: guide
 ---
 
 ## Select modules {#modules}

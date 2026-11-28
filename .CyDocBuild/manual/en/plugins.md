@@ -4,7 +4,10 @@ title: Host plugins
 description: Load CLAP and select the plugin lifecycle.
 section: Plugins
 order: 5
-revision: 2
+revision: 3
+previous: midi
+next: clap
+kind: guide
 ---
 
 ## Configure isolation first {#load}

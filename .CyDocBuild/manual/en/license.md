@@ -4,7 +4,10 @@ title: Licenses and distribution
 description: Keep the library and component notices with your distribution.
 section: Reference
 order: 10
-revision: 1
+revision: 2
+previous: overview
+next:
+kind: guide
 ---
 
 ## Original library code {#library}
@@ -38,7 +41,7 @@ The JSFX runtime's generated parser retains the Bison exception alongside its GP
 
 ## Documentation reader {#reader}
 
-The standalone reader uses [CyDoc 0.1.0 under MIT](doc:license#notice-cydoc). It is separate from the audio runtime. Marked, PrismJS and esbuild participate in documentation generation; their [Marked](doc:license#notice-marked), [PrismJS](doc:license#notice-prismjs) and [esbuild](doc:license#notice-esbuild) notices are retained too. No optional media engine is enabled in this manual.
+The standalone reader uses [CyDoc 0.2.0 under MIT](doc:license#notice-cydoc). It is separate from the audio runtime. Marked, PrismJS and esbuild participate in documentation generation; their [Marked](doc:license#notice-marked), [PrismJS](doc:license#notice-prismjs) and [esbuild](doc:license#notice-esbuild) notices are retained too. Only the optional graph reader is enabled; it needs no third-party media engine.
 
 Ship the complete `Documentation` folder, including `Documentation.html`, `DocAI.md`, `DocData`, scripts, styles and local notices. The CMake installation places it under `share/CyAudioCore/Documentation`. The private authoring workspace is not needed for reading.
 

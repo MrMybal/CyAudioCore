@@ -4,8 +4,11 @@ title: Raccorder l’audio
 description: Choisir le fournisseur, le backend et le callback préparé.
 section: Guides
 order: 2
-sourceRevision: 1
+sourceRevision: 2
 parent: overview
+previous: quickstart
+next: sources
+kind: guide
 ---
 
 ## Fournisseur et backend système {#providers}
@@ -40,6 +43,9 @@ cyaudio::Status openSilentAudio(cyaudio::AudioDeviceManager& audio,
         }, nullptr);
 }
 ```
+
+**Résultat attendu :** `Status::ok` indique que le flux est ouvert ; cet exemple produit volontairement du silence. Il ne raccorde pas le transport du tutoriel. Pour jouer des échantillons, appelez votre moteur préparé dans le callback et remplissez sa vue de sortie. Commencez à faible niveau avec un signal adapté ; la constante `0.25` du tutoriel sert uniquement au contrôle en mémoire. Voir le [dépannage audio](doc:troubleshooting#silent-audio).
+
 
 Les callbacks utilisent des vues `AudioBlock` float32. L’adaptateur privé gère les dispositions natives et découpe les blocs dépassant `maxCallbackFrames` dans la capacité préparée. Une entrée absente devient du silence. `activeInputChannels` et `activeOutputChannels` sélectionnent les canaux physiques ; leur ordre fixe celui des canaux applicatifs. Les sorties non sélectionnées restent silencieuses.
 

@@ -4,8 +4,11 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 1
+sourceRevision: 2
 parent: overview
+previous: audio
+next: midi
+kind: guide
 ---
 
 ## Choisir la bonne frontière {#files}
@@ -45,3 +48,13 @@ Envoyez `TransportAction::play` depuis l’unique producteur de contrôle ; `Aud
 Préparez `BackgroundRecorder` avec format, encodage, taille maximale de bloc et capacité de file. Le producteur audio appelle `push` ; le bloc est accepté ou refusé en entier. Surveillez `droppedBlocks()`. Après arrêt du producteur, appelez `finish()` sur le contrôle pour vider/rejoindre le worker et finaliser le fichier. La destruction n’est pas une opération du thread audio.
 
 Les sources mémoire, proxies PCM, caches de formes d’onde et ressources d’instruments utilisent les mêmes [buffers et conventions de propriété](doc:api#buffers).
+
+## Comprendre le trajet des échantillons {#signal-flow}
+
+Le worker de `ReadAheadSource` lit et décode le fichier. Le transport consomme les trames préparées ; le callback du périphérique reçoit la sortie du moteur applicatif. Les liens représentent le transfert des données, pas des appels bloquants. Le graphe est explicatif : CyAudioCore ne câble pas ces objets automatiquement.
+
+```graph
+{"id":"playback-flow","title":"Lecture : du fichier au callback","controls":"minimal","nodes":[{"id":"file","title":"Fichier · worker","description":"Lecture et décodage hors du callback.","x":0,"y":0,"outputs":[{"id":"decoded","label":"PCM","type":"data"}],"link":"doc:sources#files"},{"id":"read-ahead","title":"ReadAheadSource","description":"Pages préparées ; préremplir avant la lecture.","x":290,"y":0,"inputs":[{"id":"decoded","label":"PCM","type":"data"}],"outputs":[{"id":"frames","label":"Trames","type":"float"}],"link":"doc:sources#playback"},{"id":"transport","title":"AudioTransport","description":"Consomme la source et applique les commandes de transport sur le propriétaire audio.","x":580,"y":0,"inputs":[{"id":"frames","label":"Trames","type":"float"}],"outputs":[{"id":"output","label":"Sortie","type":"float"}],"link":"doc:setup#first-block"},{"id":"callback","title":"Callback · audio","description":"Le moteur applicatif écrit la sortie du périphérique sans attendre le worker.","x":870,"y":0,"inputs":[{"id":"output","label":"Sortie","type":"float"}],"link":"doc:audio#callback"}],"links":[{"from":["file","decoded"],"to":["read-ahead","decoded"]},{"from":["read-ahead","frames"],"to":["transport","frames"]},{"from":["transport","output"],"to":["callback","output"]}]}
+```
+
+**Explorer le graphe** active le déplacement et le zoom ; Échap quitte ce mode. La **vue textuelle** donne les descriptions et les liens de chaque nœud, même sans manipuler le dessin. En cas de manque de données, consultez le [dépannage des underruns](doc:troubleshooting#underruns).

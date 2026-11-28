@@ -4,9 +4,14 @@ title: Build and link
 description: Install the static libraries and render your first block.
 section: Guides
 order: 1
-revision: 4
+revision: 5
 parent: overview
+previous: overview
+next: quickstart
+kind: guide
 ---
+
+After installation, follow [First audio block](doc:quickstart) to compile and run this page’s example. Rendering in memory checks the integration before connecting a device. The [HRTF/SOFA options](doc:setup#hrtf) are optional and can wait.
 
 ## Requirements {#requirements}
 

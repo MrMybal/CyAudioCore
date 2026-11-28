@@ -4,8 +4,11 @@ title: Durées de vie et erreurs
 description: Préparer les ressources et séparer contrôle et propriétaire audio.
 section: Référence
 order: 9
-sourceRevision: 1
+sourceRevision: 2
 parent: api
+previous: api
+next: troubleshooting
+kind: guide
 ---
 
 ## Séparer les propriétaires {#owners}

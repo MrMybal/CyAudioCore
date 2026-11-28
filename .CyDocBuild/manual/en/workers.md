@@ -4,9 +4,19 @@ title: Schedule plugin workers
 description: Choose pipeline latency or nonblocking same-cycle submission.
 section: Plugins
 order: 6
-revision: 2
+revision: 3
 parent: plugins
+previous: clap
+next: lifecycle
+kind: guide
 ---
+
+| Choice | Audio call | Result and cost |
+| --- | --- | --- |
+| Pipelined (default) | `process()` | Previous block; one block of latency per worker boundary; fixed size |
+| Same-cycle | `submit` → independent work → `collect` or `discard` | No fixed pipeline delay; requires an application scheduler and deadline |
+
+Start with pipelined mode if your engine does not already schedule independent tasks and deadlines. Same-cycle mode does not guarantee that a plugin will finish on time.
 
 ## Prepared capacities {#capacity}
 

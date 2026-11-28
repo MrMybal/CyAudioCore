@@ -28,6 +28,12 @@ Assemble an audio stream from memory or a file, control playback and recording, 
 
 Buffers, views and numerical processors come from CyDSP. Device SDKs, codecs and plugin interfaces remain private. Prepare resources on the control thread before audio processing, and keep borrowed objects and buffers alive throughout their use.
 
+## Get started with the library
+
+Start with [build and link](https://mrmybal.github.io/CyAudioCore/#/en/setup), then follow the [First audio block](https://mrmybal.github.io/CyAudioCore/#/en/quickstart) tutorial. It checks an in-memory render before connecting audio or loading plugins. [Troubleshooting](https://mrmybal.github.io/CyAudioCore/#/en/troubleshooting) starts from CMake errors, silence, underruns and worker problems.
+
+Open the [offline reader](Documentation/Documentation.html#/en/overview) from a local checkout or installation. Keep the entire `Documentation/` folder; reading requires no server or Node.js. On GitHub, use the hosted manual links.
+
 ## Features
 
 - **Audio devices:** miniaudio by default; optional PortAudio behind the same API. Select the I/O provider separately from the system backend.
@@ -102,7 +108,7 @@ CyAudioCore uses the [MIT license](LICENSE). Dependencies retain their own terms
 | [sratom](https://github.com/lv2/sratom) | [ISC](third_party/licenses/sratom.txt) | Private Atom/RDF serialization for LV2. |
 | [zix](https://github.com/drobilla/zix) | [ISC](third_party/licenses/zix.txt) | Private LV2 support primitives. |
 | [ysfx](https://github.com/jpcima/ysfx) | [Apache-2.0 AND Zlib AND MIT AND ISC AND (GPL-2.0-or-later WITH Bison-exception-2.2)](third_party/licenses/ysfx.txt) | Private JSFX/EEL2 runtime; bundled components and the Bison parser exception retain their full notices. |
-| [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](Documentation/DocData/assets/licenses/CyDoc.txt) | Documentation reader and generation only; separate from the audio runtime. |
+| [CyDoc 0.2.0](https://github.com/MrMybal/CyDoc/tree/9837f815cdaa67e3206f68e15d04f4700f040dbf) | [MIT](Documentation/DocData/assets/licenses/CyDoc.txt) | Documentation reader and generation only; separate from the audio runtime. |
 
 ## References and links
 

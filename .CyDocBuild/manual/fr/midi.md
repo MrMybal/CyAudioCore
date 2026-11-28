@@ -4,8 +4,11 @@ title: MIDI et instruments
 description: Collecter les événements horodatés et gérer les générations de connexion.
 section: Guides
 order: 4
-sourceRevision: 1
+sourceRevision: 2
 parent: overview
+previous: sources
+next: plugins
+kind: guide
 ---
 
 ## Choisir un transport {#transports}

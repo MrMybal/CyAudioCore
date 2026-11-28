@@ -4,8 +4,11 @@ title: MIDI and instruments
 description: Collect timestamped events and manage connection generations.
 section: Guides
 order: 4
-revision: 1
+revision: 2
 parent: overview
+previous: sources
+next: plugins
+kind: guide
 ---
 
 ## Choose a transport {#transports}

@@ -4,9 +4,19 @@ title: Ordonnancer les workers de plugins
 description: Choisir le pipeline ou la soumission non bloquante dans le même cycle.
 section: Plugins
 order: 6
-sourceRevision: 2
+sourceRevision: 3
 parent: plugins
+previous: clap
+next: lifecycle
+kind: guide
 ---
+
+| Choix | Appel audio | Résultat et coût |
+| --- | --- | --- |
+| Pipelined (défaut) | `process()` | Bloc précédent ; un bloc de latence par frontière de worker ; taille fixe |
+| Même cycle | `submit` → travail indépendant → `collect` ou `discard` | Pas de délai pipeline fixe ; ordonnanceur applicatif et échéance nécessaires |
+
+Commencez par le mode pipelined si votre moteur ne gère pas déjà les tâches indépendantes et les échéances. Le mode même cycle ne garantit pas que le plugin finira à temps.
 
 ## Capacités préparées {#capacity}
 

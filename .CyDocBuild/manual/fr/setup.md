@@ -4,9 +4,16 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 4
+sourceRevision: 5
 parent: overview
+previous: overview
+next: quickstart
+kind: guide
 ---
+
+Après l’installation, suivez [Premier bloc audio](doc:quickstart) pour compiler et exécuter l’exemple de cette page. Le rendu en mémoire permet de vérifier l’intégration avant de connecter un périphérique. Les [options HRTF/SOFA](doc:setup#hrtf) sont facultatives et peuvent attendre.
+
+
 
 ## Prérequis {#requirements}
 

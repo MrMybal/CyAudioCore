@@ -4,8 +4,11 @@ title: Utiliser les extensions CLAP
 description: Négocier les capacités stables et services de l’hôte.
 section: Plugins
 order: 7
-sourceRevision: 1
+sourceRevision: 2
 parent: plugins
+previous: plugins
+next: workers
+kind: guide
 ---
 
 ## Interroger les capacités {#capabilities}
