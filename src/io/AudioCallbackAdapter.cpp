@@ -1,9 +1,16 @@
+#include "detail/Insight.h"
 #include "detail/AudioCallbackAdapter.h"
 #include <algorithm>
 #include <cmath>
 namespace cyaudio::detail {
+namespace {
+CYAUDIO_INSIGHT_COUNTER_DEFINE(insightCallbacks, "CyAudioCore.audio.callbacks", "callbacks");
+CYAUDIO_INSIGHT_COUNTER_DEFINE(insightErrors, "CyAudioCore.audio.errors", "errors");
+CYAUDIO_INSIGHT_COUNTER_DEFINE(insightXruns, "CyAudioCore.audio.xruns", "xruns");
+}
 Status AudioCallbackAdapter::prepare(const AudioDeviceConfig& c, AudioDeviceCallback cb,
     AudioDeviceContextCallback extended, void* user, std::size_t inputs, std::size_t outputs) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioCallbackAdapter.prepare");
     try {
         config_ = c; callback_ = cb; extended_ = extended; user_ = user;
         inputs_ = inputs; outputs_ = outputs;
@@ -27,6 +34,9 @@ AudioTimingValue foreignTime(std::uint64_t entry, double current, double time, b
 }
 void AudioCallbackAdapter::render(const void* input, void* output, std::size_t frames, bool planar,
     std::uint64_t entry, const AudioNativeTimes& times, bool xrun) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioCallbackAdapter.render");
+    CYAUDIO_INSIGHT_COUNTER_ADD(insightCallbacks, 1);
+    if (xrun) { CYAUDIO_INSIGHT_COUNTER_ADD(insightXruns, 1); }
     if (xrun) xruns_.fetch_add(1, std::memory_order_relaxed);
     const auto* const* inPlanes = planar ? static_cast<const float* const*>(input) : nullptr;
     auto* const* outPlanes = planar ? static_cast<float* const*>(output) : nullptr;
@@ -71,12 +81,14 @@ void AudioCallbackAdapter::render(const void* input, void* output, std::size_t f
         }
         const auto r = !valid ? Status::invalid_argument : extended_ ? extended_(user_, in, out, timing) : callback_(user_, in, out, position_);
         if (r != Status::ok) {
+            CYAUDIO_INSIGHT_COUNTER_ADD(insightErrors, 1);
             errors_.fetch_add(1, std::memory_order_relaxed);
             for (std::size_t ch = 0; ch < out.channels(); ++ch) (void)ops_.fill(out.channel(ch), 0.0f);
         }
         if (!planar && output && outputs_) {
             const auto destination = std::span<float>(static_cast<float*>(output) + first * outputs_, n * outputs_);
             if (interleave(ob, destination) != Status::ok) {
+                CYAUDIO_INSIGHT_COUNTER_ADD(insightErrors, 1);
                 std::fill(destination.begin(), destination.end(), 0.0f);
                 errors_.fetch_add(1, std::memory_order_relaxed);
             }

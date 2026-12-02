@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/midi/MidiEventCollector.h"
 #include "cydsp/core/SpscQueue.h"
@@ -71,6 +72,7 @@ MidiEventCollector::~MidiEventCollector() = default;
 MidiEventCollector::MidiEventCollector(MidiEventCollector&&) noexcept = default;
 MidiEventCollector& MidiEventCollector::operator=(MidiEventCollector&&) noexcept = default;
 Status MidiEventCollector::prepare(const MidiCollectorOptions& options) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.MidiEventCollector.prepare");
     if (!options.messages || options.messages > 65536 || !options.maximumMessageBytes ||
         options.maximumMessageBytes > 1048576 ||
         options.messages > 1073741824 / options.maximumMessageBytes ||
@@ -145,6 +147,7 @@ Status MidiEventCollector::pushUmp(std::uint64_t time, const UmpPacket& received
 }
 Status MidiEventCollector::collect(const AudioClockAnchor& clock, std::uint32_t frames,
                                    MidiBuffer& midi, UmpBuffer& ump) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.MidiEventCollector.collect");
     if (!state_)
         return Status::not_prepared;
     if (!isFinite(clock.sampleRate) || clock.sampleRate <= 0 || clock.sampleRate > 1e9 ||
@@ -201,6 +204,7 @@ void MidiEventCollector::invalidate() noexcept {
         state_->epoch.fetch_add(1, std::memory_order_release);
 }
 void MidiEventCollector::reset() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.MidiEventCollector.reset");
     if (!state_)
         return;
     auto& s = *state_;

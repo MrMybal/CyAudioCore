@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/sources/AudioTransport.h"
 #include "cydsp/core/SpscQueue.h"
@@ -6,6 +7,9 @@
 #include <cmath>
 #include <stdexcept>
 namespace cyaudio {
+namespace {
+CYAUDIO_INSIGHT_COUNTER_DEFINE(insightUnderruns, "CyAudioCore.transport.underruns", "underruns");
+}
 Status TempoMap::prepare(double rate, std::span<const TempoPoint> points) noexcept {
     if (!isFinite(rate) || rate < 1 || rate > 768000 || points.empty() || points[0].beat != 0)
         return Status::invalid_argument;
@@ -104,6 +108,7 @@ AudioTransport<T>& AudioTransport<T>::operator=(AudioTransport&&) noexcept = def
 template <Sample T>
 Status AudioTransport<T>::prepare(const ProcessSpec& spec, AudioSource<T>& source,
                                   std::size_t capacity, CpuBackend backend) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioTransport.prepare");
     const auto info = source.info();
     if (!spec.isValid() || info.sampleRate != spec.sampleRate || info.channels != spec.channels)
         return Status::invalid_spec;
@@ -136,6 +141,7 @@ template <Sample T> Status AudioTransport<T>::enqueue(const TransportCommand& co
 }
 template <Sample T>
 Status AudioTransport<T>::process(AudioBlock<T> out, UnderrunPolicy policy) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioTransport.process");
     if (!state_)
         return Status::not_prepared;
     auto& s = *state_;
@@ -197,6 +203,7 @@ Status AudioTransport<T>::process(AudioBlock<T> out, UnderrunPolicy policy) noex
         if (got < n) {
             if (status == Status::would_block) {
                 ++s.underruns;
+                CYAUDIO_INSIGHT_COUNTER_ADD(insightUnderruns, 1);
                 if (policy == UnderrunPolicy::silenceAndAdvance) {
                     for (std::size_t ch = 0; ch < out.channels(); ++ch)
                         s.ops.fill(out.channel(ch).subspan(offset, n - got), T{});
@@ -245,6 +252,7 @@ template <Sample T> Status AudioTransport<T>::position(TransportPosition& result
     return Status::transition_in_progress;
 }
 template <Sample T> void AudioTransport<T>::reset() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioTransport.reset");
     if (state_) {
         TransportCommand c;
         for (std::size_t n = 0; n < state_->commands.capacity() && state_->commands.pop(c); ++n) {

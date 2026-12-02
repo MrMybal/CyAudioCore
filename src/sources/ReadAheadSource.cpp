@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/sources/ReadAheadSource.h"
 #include "cydsp/core/SpscQueue.h"
@@ -343,6 +344,7 @@ template <Sample T>
 Status ReadAheadSource<T>::prepare(const std::filesystem::path& path, std::uint32_t rate,
                                    std::size_t frames, std::size_t count,
                                    CpuBackend backend) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.ReadAheadSource.prepare");
     ReadAheadOptions options;
     options.outputRate = rate;
     options.pageFrames = frames;
@@ -353,6 +355,7 @@ Status ReadAheadSource<T>::prepare(const std::filesystem::path& path, std::uint3
 template <Sample T>
 Status ReadAheadSource<T>::prepare(const std::filesystem::path& path,
                                    const ReadAheadOptions& options) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.ReadAheadSource.prepare");
     const auto frames = options.pageFrames, count = options.pages;
     const auto rate = options.outputRate;
     const auto backend = options.backend;
@@ -605,6 +608,7 @@ template <Sample T> SourceStretchInfo ReadAheadSource<T>::stretchInfo() const no
 template <Sample T>
 Status ReadAheadSource<T>::readAt(std::uint64_t first, AudioBlock<T> out,
                                   std::size_t& count) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.ReadAheadSource.readAt");
     count = 0;
     if (!state_)
         return Status::not_prepared;
@@ -692,6 +696,7 @@ void ReadAheadSource<T>::skipUnderrun(std::uint64_t nextFrame) noexcept {
 template <Sample T>
 Status ReadAheadSource<T>::prefill(std::uint64_t first, std::size_t minimum,
                                    unsigned timeout) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.ReadAheadSource.prefill");
     if (!state_)
         return Status::not_prepared;
     auto& s = *state_;
@@ -729,6 +734,7 @@ template <Sample T> std::uint32_t ReadAheadSource<T>::underruns() const noexcept
     return state_ ? state_->misses.load(std::memory_order_relaxed) : 0;
 }
 template <Sample T> void ReadAheadSource<T>::close() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.ReadAheadSource.close");
     state_.reset();
 }
 template <Sample T> struct BackgroundRecorder<T>::State {
@@ -789,6 +795,7 @@ template <Sample T>
 Status BackgroundRecorder<T>::prepare(const std::filesystem::path& path, AudioFileFormat format,
                                       const AudioFileInfo& info, std::size_t frames,
                                       std::size_t count, CpuBackend backend) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.BackgroundRecorder.prepare");
     if (state_ && !state_->stop.load(std::memory_order_acquire))
         return Status::transition_in_progress;
     if (!frames || frames > 65536 || count < 2 || count > 128)
@@ -825,6 +832,7 @@ Status BackgroundRecorder<T>::prepare(const std::filesystem::path& path, AudioFi
     }
 }
 template <Sample T> Status BackgroundRecorder<T>::push(AudioBlock<const T> in) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.BackgroundRecorder.push");
     if (!state_)
         return Status::not_prepared;
     auto& s = *state_;
@@ -852,6 +860,7 @@ template <Sample T> Status BackgroundRecorder<T>::push(AudioBlock<const T> in) n
     return Status::ok;
 }
 template <Sample T> Status BackgroundRecorder<T>::finish() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.BackgroundRecorder.finish");
     if (!state_)
         return Status::not_prepared;
     state_->stop.store(true, std::memory_order_release);

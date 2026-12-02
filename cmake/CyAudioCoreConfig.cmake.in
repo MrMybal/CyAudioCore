@@ -1,5 +1,9 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
+set(CyAudioCore_INSIGHT_ENABLED @CYAUDIOCORE_ENABLE_INSIGHT@)
+if(CyAudioCore_INSIGHT_ENABLED AND NOT TARGET CyInsightLib::CyInsightLib)
+ find_dependency(CyInsightLib 0.1.0 CONFIG)
+endif()
 set(CyAudioCore_CYDSP_VERSION "@CYAUDIOCORE_PACKAGE_CYDSP_VERSION@")
 if(NOT TARGET CyDSP::CyDSP)
  if(@CYAUDIOCORE_PACKAGE_STRETCH@)
@@ -33,6 +37,16 @@ if(@CYAUDIOCORE_PACKAGE_JACK@)
     pkg_check_modules(CYAUDIOCORE_JACK REQUIRED IMPORTED_TARGET jack)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/CyAudioCoreTargets.cmake")
+if(CyAudioCore_INSIGHT_ENABLED)
+ # Keep the application-provided runtime out of our export set while retaining
+ # static archive dependencies, without exporting its private compile definitions.
+ foreach(_cyaudio_module IN ITEMS Core Files Devices Sources Plugins)
+  if(TARGET CyAudioCore::${_cyaudio_module})
+   set_property(TARGET CyAudioCore::${_cyaudio_module} APPEND PROPERTY
+    INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:CyInsightLib::CyInsightLib>")
+  endif()
+ endforeach()
+endif()
 foreach(component IN LISTS CyAudioCore_FIND_COMPONENTS)
     if(component STREQUAL "CyAudioCore")
         set(CyAudioCore_${component}_FOUND TRUE)

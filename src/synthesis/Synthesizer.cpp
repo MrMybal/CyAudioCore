@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/synthesis/Synthesizer.h"
 #include "cydsp/math/VectorOps.h"
@@ -445,6 +446,7 @@ template <Sample T> Synthesizer<T>& Synthesizer<T>::operator=(Synthesizer&&) noe
 template <Sample T>
 Status Synthesizer<T>::prepare(const ProcessSpec& spec, std::size_t count,
                                CpuBackend backend) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.Synthesizer.prepare");
     if (!spec.isValid() || spec.sampleRate < 8000 || spec.sampleRate > 768000 ||
         spec.channels > 256 || !count || count > 1024)
         return Status::invalid_spec;
@@ -579,6 +581,7 @@ template <Sample T> Status Synthesizer<T>::setWavetable(const Wavetable<T>* tabl
 template <Sample T>
 Status Synthesizer<T>::process(AudioBlock<T> out, const MidiBuffer* midi, const UmpBuffer* ump,
                                bool add) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.Synthesizer.process");
     if (!state_)
         return Status::not_prepared;
     auto& s = *state_;
@@ -618,6 +621,7 @@ Status Synthesizer<T>::process(AudioBlock<T> out, const MidiBuffer* midi, const 
     return s.render(out, position, out.frames() - position);
 }
 template <Sample T> void Synthesizer<T>::reset() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.Synthesizer.reset");
     if (state_) {
         for (auto& v : state_->voices) {
             state_->stop(v);

@@ -76,7 +76,8 @@ for path in (ROOT / 'scripts').glob('*.py'):
     ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
 cmake = (ROOT / 'CMakeLists.txt').read_text(encoding='utf-8')
 require('add_library(CyAudioCoreEngine STATIC' in cmake, 'Production target must be static')
-for option in ('CYAUDIOCORE_BUILD_TESTS', 'CYAUDIOCORE_COMPILE_CHECKS', 'CYAUDIOCORE_BUILD_CLAP_ACCEPTANCE'):
+for option in ('CYAUDIOCORE_BUILD_TESTS', 'CYAUDIOCORE_COMPILE_CHECKS', 'CYAUDIOCORE_BUILD_CLAP_ACCEPTANCE',
+               'CYAUDIOCORE_ENABLE_INSIGHT', 'CYAUDIOCORE_BUILD_INSIGHT_EXAMPLE'):
     require(bool(re.search(r'option\(' + option + r' [^\n]+ OFF\)', cmake)), option + ' must be opt-in')
 require('add_custom_target' not in cmake and 'POST_BUILD' not in cmake,
         'Unexpected automatic native process hook')

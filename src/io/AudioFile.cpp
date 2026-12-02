@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "cyaudio/core/DspTypes.h"
 // Private CHOC codecs with owned WAV metadata adaptation; notices: third_party/licenses/choc.txt
 #include "cyaudio/io/AudioFile.h"
@@ -199,6 +200,7 @@ AudioFileReader::~AudioFileReader() = default;
 AudioFileReader::AudioFileReader(AudioFileReader&&) noexcept = default;
 AudioFileReader& AudioFileReader::operator=(AudioFileReader&&) noexcept = default;
 Status AudioFileReader::open(const std::filesystem::path& path, std::size_t max) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileReader.open");
     if (!max || max > 1048576)
         return Status::invalid_argument;
     try {
@@ -224,6 +226,7 @@ Status AudioFileReader::open(const std::filesystem::path& path, std::size_t max)
     }
 }
 Status AudioFileReader::open(std::shared_ptr<std::istream> stream, std::size_t max) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileReader.open");
     if (!stream || !*stream || !max || max > 1048576)
         return Status::invalid_argument;
     try {
@@ -243,6 +246,7 @@ Status AudioFileReader::open(std::shared_ptr<std::istream> stream, std::size_t m
     }
 }
 void AudioFileReader::close() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileReader.close");
     state_.reset();
 }
 const AudioFileInfo* AudioFileReader::info() const noexcept {
@@ -251,6 +255,7 @@ const AudioFileInfo* AudioFileReader::info() const noexcept {
 template <Sample T>
 Status AudioFileReader::readImpl(std::uint64_t first, AudioBlock<T> out,
                                  std::size_t& count) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileReader.read");
     count = 0;
     if (!state_)
         return Status::not_prepared;
@@ -394,6 +399,7 @@ AudioFileWriter& AudioFileWriter::operator=(AudioFileWriter&&) noexcept = defaul
 Status AudioFileWriter::open(const std::filesystem::path& path, AudioFileFormat f,
                              const AudioFileInfo& info, std::string quality,
                              std::size_t max) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileWriter.open");
     if (!valid(info, max))
         return Status::invalid_argument;
     try {
@@ -451,6 +457,7 @@ Status AudioFileWriter::open(const std::filesystem::path& path, AudioFileFormat 
 Status AudioFileWriter::open(std::shared_ptr<std::ostream> stream, AudioFileFormat f,
                              const AudioFileInfo& info, std::string quality,
                              std::size_t max) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileWriter.open");
     if (!valid(info, max) || !stream || !*stream)
         return Status::invalid_argument;
     try {
@@ -471,6 +478,7 @@ Status AudioFileWriter::open(std::shared_ptr<std::ostream> stream, AudioFileForm
     }
 }
 template <Sample T> Status AudioFileWriter::writeImpl(AudioBlock<const T> in) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileWriter.write");
     if (!state_)
         return Status::not_prepared;
     auto& s = *state_;
@@ -547,6 +555,7 @@ Status AudioFileWriter::write(AudioBlock<const double> in) noexcept {
     return writeImpl(in);
 }
 Status AudioFileWriter::flush() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileWriter.flush");
     if (!state_ || !state_->writer)
         return Status::not_prepared;
     auto& s = *state_;
@@ -559,6 +568,7 @@ Status AudioFileWriter::flush() noexcept {
     return Status::io_error;
 }
 Status AudioFileWriter::close() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.AudioFileWriter.close");
     if (!state_)
         return Status::ok;
     const auto status = state_->finish();

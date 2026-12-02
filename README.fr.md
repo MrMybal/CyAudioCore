@@ -79,6 +79,8 @@ La configuration ne télécharge aucune dépendance. Les bibliothèques de produ
 | `CYAUDIOCORE_CYDSP_SOURCE_DIR` | Vide | Checkout CyDSP explicite ; sinon paquet installé |
 | `CYAUDIOCORE_WITH_PORTAUDIO` | OFF | Ajoute le fournisseur PortAudio à `Devices` |
 | `CYAUDIOCORE_BUILD_PLUGIN_WORKER` | OFF | Construit et installe l’exécutable `cyaudio_plugin_worker` |
+| `CYAUDIOCORE_ENABLE_INSIGHT` | OFF | Instrumente les implémentations avec une session CyInsightLib pilotée par l’application |
+| `CYAUDIOCORE_BUILD_INSIGHT_EXAMPLE` | OFF | Construit l’exemple de capture sans périphérique ; nécessite insight ON |
 | `CYAUDIOCORE_BUILD_FILES`, `CYAUDIOCORE_BUILD_DEVICES`, `CYAUDIOCORE_BUILD_SOURCES`, `CYAUDIOCORE_BUILD_PLUGINS` | ON | Active les modules correspondants |
 
 Les fournisseurs intégrés de plugins exigent un chemin absolu de worker dans `PluginIsolationOptions`. Le worker doit correspondre à l’ABI et au protocole de la bibliothèque. L’application gère les échéances audio ; un processus séparé isole les plantages sans garantir le temps d’exécution du code tiers.
@@ -86,6 +88,10 @@ Les fournisseurs intégrés de plugins exigent un chemin absolu de worker dans `
 Voir la [sélection miniaudio/PortAudio et les dépendances des backends](https://mrmybal.github.io/CyAudioCore/#/fr/audio/providers), les [contrats CLAP](https://mrmybal.github.io/CyAudioCore/#/fr/clap) et la [configuration des workers](https://mrmybal.github.io/CyAudioCore/#/fr/workers).
 
 ---
+
+L’[intégration CyInsightLib](docs/CyInsightIntegration.md) réunit les temps de
+l’application, de CyAudioCore et de CyDSP instrumenté dans une session commune.
+L’application pilote la capture et la collecte hors du callback audio.
 
 ## Licence
 

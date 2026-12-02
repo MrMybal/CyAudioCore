@@ -5,6 +5,12 @@ the MIT license. Copyright (c) 2026 MrMybal CyberAlien. The root LICENSE is inst
 with the package. CyDSP is a separately distributed MIT dependency; retain its notices
 when distributing its linked code. No JUCE or CyDAW implementation was imported.
 
+Optional CyInsightLib instrumentation uses a separate MIT package pinned to
+`fc67532b4e4d4a848820e537b594ccb003ef3895` (0.1.0, copyright (c) 2026 Cyberalien).
+No upstream runtime sources are vendored here. Preserve its exact installed
+`share/CyInsightLib/LICENSE` when distributing instrumented binaries. Integration
+and validation instructions are in `docs/CyInsightIntegration.md` in the source checkout.
+
 ## Optional private backends
 
 Original CyAudioCore interfaces/adapters remain MIT. Dependencies retain their own grants;

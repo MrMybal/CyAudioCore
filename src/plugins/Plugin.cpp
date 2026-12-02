@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "PluginInternal.h"
 #include "PluginSleep.h"
 #include "cyaudio/core/DspTypes.h"
@@ -182,6 +183,7 @@ PluginLifecycle PluginInstance::lifecycle() const noexcept {
                   : PluginLifecycle::empty;
 }
 Status PluginInstance::activate(const PluginPrepareOptions& o) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.activate");
     if (!state_)
         return Status::not_prepared;
     if (!state_->onMain())
@@ -244,6 +246,7 @@ Status PluginInstance::activate(const PluginPrepareOptions& o) noexcept {
     return r;
 }
 Status PluginInstance::start() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.start");
     if (!state_)
         return Status::not_prepared;
     if (lifecycle() != PluginLifecycle::active)
@@ -259,6 +262,7 @@ Status PluginInstance::start() noexcept {
 template <Sample T>
 Status PluginInstance::processImpl(const PluginProcess<T>& p, unsigned operation,
                                    std::uint64_t* ticket) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.process");
     if (!state_)
         return Status::not_prepared;
     if (lifecycle() != PluginLifecycle::processing)
@@ -486,6 +490,7 @@ Status PluginInstance::discard(std::uint64_t ticket) noexcept {
     return state_->backend->discard(ticket);
 }
 Status PluginInstance::stop() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.stop");
     if (!state_)
         return Status::not_prepared;
     if (lifecycle() != PluginLifecycle::processing)
@@ -497,6 +502,7 @@ Status PluginInstance::stop() noexcept {
     return Status::ok;
 }
 Status PluginInstance::reset() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.reset");
     if (!state_)
         return Status::not_prepared;
     if (lifecycle() != PluginLifecycle::active && lifecycle() != PluginLifecycle::processing)
@@ -509,6 +515,7 @@ Status PluginInstance::reset() noexcept {
     return r;
 }
 Status PluginInstance::deactivate() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.deactivate");
     if (!state_)
         return Status::not_prepared;
     if (!state_->onMain())
@@ -572,6 +579,7 @@ Status PluginInstance::flushAudio(const PluginEventBuffer& in, PluginEventBuffer
     return state_->backend->flush(in, out);
 }
 Status PluginInstance::saveState(std::vector<std::uint8_t>& out, std::size_t limit) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.saveState");
     if (!state_)
         return Status::not_prepared;
     if (!state_->onMain() || !limit || limit > 64 * 1024 * 1024)
@@ -581,6 +589,7 @@ Status PluginInstance::saveState(std::vector<std::uint8_t>& out, std::size_t lim
     return state_->backend->saveState(out, limit);
 }
 Status PluginInstance::loadState(std::span<const std::uint8_t> in) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.loadState");
     if (!state_)
         return Status::not_prepared;
     if (!state_->onMain() || in.size() > 64 * 1024 * 1024)
@@ -686,6 +695,7 @@ Status PluginInstance::closeEditor() noexcept {
     return Status::ok;
 }
 Status PluginInstance::pumpMainThread(std::uint32_t& requests) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginInstance.pumpMainThread");
     if (!state_)
         return Status::not_prepared;
     if (!state_->onMain())

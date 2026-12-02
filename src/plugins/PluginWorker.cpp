@@ -1,3 +1,4 @@
+#include "detail/Insight.h"
 #include "PluginRpc.h"
 #include "PluginSleep.h"
 #include "PluginWire.h"
@@ -298,6 +299,7 @@ Status PluginWorker::launchMode(const std::filesystem::path& executable, PluginF
                                 std::span<const std::uint8_t> initial,
                                 const PluginHostCallbacks* callbacks,
                                 const ClapHostServices* services) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.launch");
     if (!executable.is_absolute() || !plugin.is_absolute() || (mode < 2 && id.empty()) ||
         id.size() >= 4096 || id.find(char{}) != std::string_view::npos ||
         !options.startupTimeoutMs || options.startupTimeoutMs > 60000 ||
@@ -421,6 +423,7 @@ void PluginWorker::wake() noexcept {
 template <Sample T>
 Status PluginWorker::processImpl(const PluginProcess<T>& p,
                                  PluginWorkerBlockResult& result) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.process");
     result = {};
     if (!state_)
         return Status::not_prepared;
@@ -712,15 +715,19 @@ Status PluginWorker::exchange(const PluginProcess<T>& p, std::uint64_t& ticket,
     return r;
 }
 Status PluginWorker::submit(const PluginProcess<float>& p, std::uint64_t& t) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.submit");
     return exchange(p, t, true);
 }
 Status PluginWorker::submit(const PluginProcess<double>& p, std::uint64_t& t) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.submit");
     return exchange(p, t, true);
 }
 Status PluginWorker::collect(const PluginProcess<float>& p, std::uint64_t t) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.collect");
     return exchange(p, t, false);
 }
 Status PluginWorker::collect(const PluginProcess<double>& p, std::uint64_t t) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.collect");
     return exchange(p, t, false);
 }
 Status PluginWorker::discard(std::uint64_t t) noexcept {
@@ -750,6 +757,7 @@ Status PluginWorker::poll(std::uint32_t& requests) noexcept {
     return r;
 }
 Status PluginWorker::saveState(std::vector<std::uint8_t>& out) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.saveState");
     if (!state_)
         return Status::not_prepared;
     const auto r = state_->rpc(Command::save);
@@ -769,6 +777,7 @@ Status PluginWorker::saveState(std::vector<std::uint8_t>& out) noexcept {
     }
 }
 Status PluginWorker::loadState(std::span<const std::uint8_t> bytes) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.loadState");
     if (!state_)
         return Status::not_prepared;
     const auto ready = state_->canControl();
@@ -879,6 +888,7 @@ Status PluginWorker::closeEditor() noexcept {
     return state_ ? state_->rpc(Command::closeEditor) : Status::not_prepared;
 }
 void PluginWorker::close() noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.PluginWorker.close");
     state_.reset();
 }
 

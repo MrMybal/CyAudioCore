@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.24)
+project(CyAudioCoreInsightPackageConsumer LANGUAGES CXX)
+find_package(CyAudioCore 0.2 CONFIG REQUIRED COMPONENTS Core)
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE CyAudioCore::Core)
+enable_testing()
+add_test(NAME core_consumer COMMAND consumer)
