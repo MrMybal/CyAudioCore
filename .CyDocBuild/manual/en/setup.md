@@ -4,7 +4,7 @@ title: Build and link
 description: Install the static libraries and render your first block.
 section: Guides
 order: 1
-revision: 5
+revision: 6
 parent: overview
 previous: overview
 next: quickstart
@@ -15,7 +15,9 @@ After installation, follow [First audio block](doc:quickstart) to compile and ru
 
 ## Requirements {#requirements}
 
-Use CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). The current dependency is CyDSP 0.4.6. Obtain CyDSP separately. Rebuild Core, the application and its plugin workers with matching headers, static archives, C++ runtime and target architecture. The installed Core package requests the exact CyDSP version used to build its static archives.
+Use CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). The current dependency is CyDSP 0.4.7. Obtain CyDSP separately. Rebuild Core, the application and its plugin workers with matching headers, static archives, C++ runtime and target architecture. The installed Core package requests the exact CyDSP version used to build its static archives.
+
+Optional tracing requires CyInsightLib 0.1.1 or later in a common installation. Enable `CYAUDIOCORE_ENABLE_INSIGHT` and `CYDSP_ENABLE_INSIGHT` when building the archives; the application owns the session and collects outside the audio callback. Both options default to OFF. Rebuild all instrumented modules against the same runtime headers and archives when upgrading.
 
 When upgrading from CyAudioCore 0.1, change the version in your CMake package request to 0.2 and recompile any libraries that implement `AudioSource`. Its virtual interface now includes `skipUnderrun`, which the transport calls when it advances through an underrun.
 

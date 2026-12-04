@@ -1,13 +1,19 @@
-# CyAudioCore 0.2.0
+# CyAudioCore 0.2.1
 
 IN DEVELOPMENT. Source only, no binary release.
 
 CyAudioCore provides audio services and uses the public CyDSP API for numerical processing. Existing persistent formats are preserved. See [architecture](docs/Architecture.md) and [validation](docs/Validation.md).
 
+## Changes in 0.2.1
+
+- Update the reference dependency to CyDSP 0.4.7 and the optional tracing runtime to published CyInsightLib 0.1.1. Rebuild instrumented modules with matching runtime headers and archives. [Integration and validation](docs/CyInsightIntegration.md)
+- Validate trace format 1.1, scope-error diagnostics and audio tasks that resume on another thread. Installed-package validation checks the actual dependency versions and selects the current installation explicitly.
+- Serve the bilingual manual from `main` under `docs/`, using the same generated reader as the offline package.
+
 ## Changes in 0.2.0
 
 - This minor version adds the virtual method `AudioSource::skipUnderrun(nextFrame)`, changing the source ABI. When the transport advances through an underrun, it calls this method so `ReadAheadSource` can refill the cache at the new playback position and resume audio. Existing source implementations can use the default empty method. Rebuild precompiled source implementations and all consumers with the 0.2.0 headers and archives. [Read-ahead and transport contract](docs/DawIntegration.md#background-playback-and-assets)
-- CyDSP 0.4.6 is the current dependency. It fixes reverse grain playback in `SourceBatch` and bypass mixing in `MultiBusGraph`. Rebuild Core and its consumers against the same CyDSP package. [Dependency revision and build instructions](docs/CyDSPCurrent.fr.md)
+- CyDSP 0.4.6 was the reference dependency for this release. It fixes reverse grain playback in `SourceBatch` and bypass mixing in `MultiBusGraph`. [Dependency history](docs/CyDSPCurrent.fr.md)
 - When an isolated plugin fills its MIDI output buffer, the host keeps the audio block and reports dropped events. Rejecting an invalid device configuration keeps the current stream running. Editing PCM proxies preserve the source’s exact sample rate, including fractional rates, when reopened.
 - Impulse response loading reuses the decoded buffer when the channel count already matches. Flushing an inactive plugin sizes the input buffer to the request and reuses the worker’s output buffer across calls.
 

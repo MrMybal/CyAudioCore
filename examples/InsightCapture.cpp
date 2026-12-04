@@ -48,7 +48,8 @@ int main(int argc, char** argv) {
         const auto snapshot = session.Read();
         std::cout << "Trace: " << config.file << "; events=" << snapshot.events
                   << "; dropped=" << snapshot.dropped << "; oversized=" << snapshot.oversized
-                  << "; live_dropped=" << snapshot.live_dropped << '\n';
+                  << "; live_dropped=" << snapshot.live_dropped
+                  << "; scope_errors=" << snapshot.scope_errors << '\n';
         if (!snapshot.error.empty()) std::cerr << snapshot.error << '\n';
     }
     return status == cydsp::Status::ok ? 0 : 1;

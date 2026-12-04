@@ -76,13 +76,15 @@ After generating and checking the manual, prepare the static site:
 
 ```sh
 node .CyDocBuild/build.mjs --check
-node .CyDocBuild/export-pages.mjs
+node .CyDocBuild/export-pages.mjs --to-docs
 ```
 
-The exporter prints a fresh directory under `build/github-pages`. It contains the
-complete generated manual, a byte-identical `index.html` and `.nojekyll`. Inspect
-and scan this tree before committing its contents to the dedicated `gh-pages`
-branch. Publish that branch's root (`/`) through the repository's Pages settings.
+The exporter retains a fresh snapshot under `build/github-pages` and copies the
+generated site into `docs/` when `--to-docs` is supplied. Existing developer
+Markdown guides are retained; unexpected generated assets or symlinks are refused.
+The site contains the complete manual, a byte-identical `index.html` and `.nojekyll`.
+Inspect and scan the updated files before committing to `main`. GitHub Pages
+publishes `main` from `/docs`; a separate deployment branch is not required.
 Do not copy the repository root, authoring workspace or build directory to Pages.
 Update the deployment branch after each manual change; pushing `main` alone does
 not update the hosted manual. No custom workflow or remote build is required.

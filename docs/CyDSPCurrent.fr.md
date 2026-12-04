@@ -1,6 +1,43 @@
-# Référence CyDSP courante — 18 novembre 2026
+# Référence CyDSP courante — 4 décembre 2026
 
-CyAudioCore **0.2.0** utilise **CyDSP 0.4.6**, révision
+CyAudioCore **0.2.1** utilise désormais **CyDSP 0.4.7**, révision
+`9eb42b93b2491b9acfd0d57c7bad31269e19bd28`.
+Le traçage optionnel utilise **CyInsightLib 0.1.1**, tag `v0.1.1`, commit
+`bc844721f2c1be0d037cc506be4f7d0d921329a4`.
+
+Depuis la révision CyDSP `5ed7ba941c208768fb630fc15ce3ba9e9e0bc041`
+validée avec Core le 2 décembre, les changements d'implémentation concernent les
+métadonnées de version et la dépendance de traçage. Les signatures et traitements
+numériques utilisés par Core restent identiques. Les archives instrumentées et
+leurs consommateurs doivent être reconstruits avec la même copie du runtime.
+
+`CYAUDIOCORE_ENABLE_INSIGHT` et `CYDSP_ENABLE_INSIGHT` restent désactivés par
+défaut. Les builds ordinaires ne recherchent pas CyInsightLib. Les builds
+instrumentés et leurs packages installés demandent au moins sa version 0.1.1.
+La session appartient à l'application. Voir le [guide d'intégration et de validation](CyInsightIntegration.md)
+pour la matrice ON/OFF, les runtimes statique/partagé, les packages déplacés et
+les pistes logiques du format 1.1.
+
+Le minimum CyDSP compatible reste 0.3.0. Les exports de Core continuent à demander
+la version exacte utilisée pour construire leurs archives, désormais 0.4.7 pour
+cette référence. Les méthodes numériques et notices amont ne sont pas copiées
+dans Core.
+
+### Validation de la référence 0.4.7
+
+Le 4 décembre 2026, la matrice Windows x64 Release avec CyInsightLib 0.1.1 passe
+ses 96 entrées CTest et 63 contrôles, y compris les régressions Core ON/OFF,
+les deux runtimes, les packages déplacés et le consommateur Core seul.
+Le rapport `build/cyinsight/report.json` enregistre l'empreinte DSP
+`940d6f8472f49b759c550c8152eedad95598765342b7cfbe0a3245d6f1e4a1dc`.
+Les sorties float/double sont identiques à la référence précédente. Les portées
+Core et CyDSP suivent aussi une piste logique reprise sur un autre thread,
+sans erreur de portée et avec l'audit C++ d'allocations/libérations actif.
+
+## Historique : référence du 18 novembre 2026
+
+Les paragraphes et résultats qui suivent décrivent la campagne antérieure.
+CyAudioCore **0.2.0** y utilisait **CyDSP 0.4.6**, révision
 `4963fec91ffa4d4a8e60053edafa9070b3ecb6e5`.
 L’empreinte SHA-256 des entrées de compilation figées est
 `541186f2d5867298d560e4f40dba27d4e185e82e130b29ac2f9c8ff9ea419e0b`.

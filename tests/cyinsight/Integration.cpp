@@ -184,7 +184,8 @@ std::uint64_t scopeCount(const cyi::Snapshot& snapshot, const char* name) {
 }
 void complete(const cyi::Snapshot& snapshot) {
     require(snapshot.error.empty() && snapshot.events > 0 && snapshot.dropped == 0 && snapshot.oversized == 0 &&
-                snapshot.live_dropped == 0 && snapshot.history_misses == 0, "normal capture lost events");
+                snapshot.live_dropped == 0 && snapshot.history_misses == 0 && snapshot.scope_errors == 0,
+            "normal capture lost events or reported scope errors");
     for (const auto* name : {"Application.audioBlock", "CyAudioCore.AudioTransport.process", "CyAudioCore.Synthesizer.process",
                              "CyAudioCore.MidiEventCollector.collect", "CyDSP.Gain.process"})
         require(scopeCount(snapshot, name) == iterations * 2, "host/Core/CyDSP not in one session");
@@ -203,13 +204,18 @@ void complete(const cyi::Snapshot& snapshot) {
 struct Capture : cyi::TraceVisitor {
     std::map<std::uint64_t, std::string> sites;
     std::vector<cyi::TraceEvent> scopes;
+    std::vector<cyi::TraceEvent> runs;
     void Site(const cyi::SiteInfo& site) override { sites[site.id] = site.name; }
-    void Event(const cyi::TraceEvent& event) override { if (event.kind == cyi::Kind::Scope) scopes.push_back(event); }
+    void Event(const cyi::TraceEvent& event) override {
+        if (event.kind == cyi::Kind::Scope) scopes.push_back(event);
+        if (event.kind == cyi::Kind::TrackRun) runs.push_back(event);
+    }
 };
 void verifyFile() {
     Capture capture; cyi::TraceSummary summary; std::string error;
     require(cyi::ReadTrace("integration.cytrace", capture, summary, error, false), "cannot read trace");
-    require(summary.complete && summary.dropped == 0 && summary.warning.empty(), "incomplete trace");
+    require(summary.complete && summary.dropped == 0 && summary.warning.empty() &&
+                summary.version_minor == 1 && summary.scope_errors == 0, "incomplete or invalid format 1.1 trace");
     std::map<std::pair<std::uint32_t, std::uint64_t>, const cyi::TraceEvent*> roots;
     for (const auto& scope : capture.scopes)
         if (capture.sites.at(scope.site) == "Application.audioBlock") roots[{scope.thread, scope.scope}] = &scope;
@@ -224,6 +230,64 @@ void verifyFile() {
         ++children;
     }
     require(children == iterations * 2 * 4, "incorrect host/Core/CyDSP hierarchy");
+}
+void migratingTrack(cyi::Session& session) {
+    // Registry preparation may allocate/lock and is deliberately outside audio.
+    const auto* site = cyi::MakeSite("Application.task", "validation", 1, "audio-task");
+    auto* track = cyi::TrackCreate("Migrating audio task");
+    require(site && track, "track preparation failed");
+    auto config = settings(); config.file = "tracks.cytrace";
+    start(session, config);
+    Chain<float> chain;
+    struct Job {
+        cyi::Track* track;
+        const cyi::Site* site;
+        Chain<float>* chain;
+        cyi::ScopeToken token{};
+        bool valid = true;
+    } job{track, site, &chain};
+    auto worker = [&](bool first) {
+        try {
+            struct Call { Job* job; bool first; } call{&job, first};
+            assertNoRealtimeAllocations([](void* ptr) noexcept {
+                auto& call = *static_cast<Call*>(ptr);
+                auto& j = *call.job;
+                if (!cyi::TrackEnter(j.track)) { j.valid = false; return; }
+                if (call.first) j.token = cyi::ScopeBegin(j.site);
+                Chain<float>::callback(j.chain);
+                if (!call.first) cyi::ScopeEnd(j.token);
+                cyi::TrackLeave(j.track);
+            }, &call);
+        } catch (...) { job.valid = false; }
+    };
+    // One audio task suspends on the first thread and resumes on another.
+    std::jthread first([&] { worker(true); }); first.join(); session.Pump();
+    std::jthread second([&] { if (job.valid) worker(false); }); second.join();
+    session.Stop();
+    const auto snapshot = session.Read();
+    cyi::TrackDestroy(track); // Producers are joined; destruction stays on control.
+    require(job.valid && chain.status == Status::ok && snapshot.error.empty() && snapshot.dropped == 0 &&
+                snapshot.scope_errors == 0 && snapshot.tracks.size() == 1 && snapshot.tracks[0].runs == 2,
+            "migrating audio task failed");
+    require(scopeCount(snapshot, "Application.task") == 1 &&
+                scopeCount(snapshot, "CyAudioCore.Synthesizer.process") == 2 &&
+                scopeCount(snapshot, "CyDSP.Gain.process") == 2, "track lost host/Core/CyDSP scopes");
+    for (const auto& scope : snapshot.latest_scopes)
+        if (scope.name == "Application.task")
+            require(scope.track != 0 && scope.category == "audio-task" && scope.suspended_total_ns <= scope.total_ns,
+                    "logical scope metadata or suspension is invalid");
+    Capture capture; cyi::TraceSummary summary; std::string error;
+    require(cyi::ReadTrace("tracks.cytrace", capture, summary, error, false) && summary.complete &&
+                summary.version_minor == 1 && summary.extended_events > 0 && summary.scope_errors == 0 &&
+                summary.dropped == 0 && summary.warning.empty(), "track trace is incomplete");
+    require(capture.runs.size() == 2 && capture.runs[0].track != 0 &&
+                capture.runs[0].track == capture.runs[1].track && capture.runs[0].thread != capture.runs[1].thread,
+            "trace did not retain the logical track across threads");
+    for (const auto& scope : capture.scopes)
+        if (capture.sites.at(scope.site) == "Application.audioBlock" ||
+            capture.sites.at(scope.site) == "CyAudioCore.Synthesizer.process" ||
+            capture.sites.at(scope.site) == "CyDSP.Gain.process")
+            require(scope.track == capture.runs[0].track, "library scope escaped the application's track");
 }
 void stress(cyi::Session& session) {
     auto config = settings(); config.background_thread = true;
@@ -273,7 +337,7 @@ int main() {
         render(single, collect, &audio); render(dual, collect, &audio); modules(); collect();
         audio.close(); require(audio.good(), "audio artifact incomplete");
 #if CYAUDIOCORE_INSIGHT_TRACE
-        session.Stop(); complete(session.Read()); verifyFile(); stress(session);
+        session.Stop(); complete(session.Read()); verifyFile(); stress(session); migratingTrack(session);
 #endif
         std::cout << "PASS CyAudioCore/CyDSP insight, ON=" << CYAUDIOCORE_INSIGHT_TRACE << "; audio, allocation audit, modules\n";
         return 0;

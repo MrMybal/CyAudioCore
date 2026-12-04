@@ -4,7 +4,7 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 5
+sourceRevision: 6
 parent: overview
 previous: overview
 next: quickstart
@@ -17,7 +17,9 @@ Après l’installation, suivez [Premier bloc audio](doc:quickstart) pour compil
 
 ## Prérequis {#requirements}
 
-Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x ou 0.4.x (minimum 0.3.0). La version de référence est CyDSP 0.4.6. Obtenez CyDSP séparément. Recompilez Core, l’application et ses processus hôtes de plugins avec les mêmes en-têtes, archives statiques, runtime C++ et architecture cible. Le paquet installé de Core demande la version exacte de CyDSP utilisée pour compiler ses archives statiques.
+Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x ou 0.4.x (minimum 0.3.0). La version de référence est CyDSP 0.4.7. Obtenez CyDSP séparément. Recompilez Core, l’application et ses processus hôtes de plugins avec les mêmes en-têtes, archives statiques, runtime C++ et architecture cible. Le paquet installé de Core demande la version exacte de CyDSP utilisée pour compiler ses archives statiques.
+
+Le traçage optionnel demande CyInsightLib 0.1.1 ou ultérieur dans une installation commune. Activez `CYAUDIOCORE_ENABLE_INSIGHT` et `CYDSP_ENABLE_INSIGHT` lors de la compilation des archives ; l’application possède la session et collecte hors du callback audio. Les deux options sont désactivées par défaut. Lors d’une mise à jour, recompilez tous les modules instrumentés avec les mêmes en-têtes et archives du runtime.
 
 Pour migrer depuis CyAudioCore 0.1, demandez la version 0.2 du paquet dans CMake et recompilez les bibliothèques qui implémentent `AudioSource`. Son interface virtuelle inclut désormais `skipUnderrun`, que le transport appelle lorsqu’il avance malgré un manque d’échantillons.
 

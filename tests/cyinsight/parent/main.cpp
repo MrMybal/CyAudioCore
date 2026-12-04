@@ -12,7 +12,7 @@ int main() {
         synth.process(output.block()) != cyaudio::Status::ok) return 2;
     session.Stop();
     const auto snapshot = session.Read();
-    if (!snapshot.error.empty() || snapshot.dropped) return 3;
+    if (!snapshot.error.empty() || snapshot.dropped || snapshot.scope_errors) return 3;
     for (const auto& scope : snapshot.latest_scopes)
         if (scope.name == "CyAudioCore.Synthesizer.process" && scope.count == 1) return 0;
     return 4;

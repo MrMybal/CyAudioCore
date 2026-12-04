@@ -5,13 +5,15 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
 from reporting import source_digest, dependency_fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = 'fc67532b4e4d4a848820e537b594ccb003ef3895'
+REVISION = 'bc844721f2c1be0d037cc506be4f7d0d921329a4'
+INSIGHT_VERSION = '0.1.1'
 
 
 def main():
@@ -23,6 +25,11 @@ def main():
     args = parser.parse_args()
     source = args.insight_source.resolve(strict=True)
     dsp = args.cydsp_source.resolve(strict=True)
+    dsp_version_match = re.search(r'project\(CyDSP VERSION ([0-9.]+)', (dsp / 'CMakeLists.txt').read_text(encoding='utf-8'))
+    if not dsp_version_match:
+        parser.error('Cannot identify the CyDSP source version')
+    dsp_version = dsp_version_match[1]
+    core_version = re.search(r'project\(CyAudioCore VERSION ([0-9.]+)', (ROOT / 'CMakeLists.txt').read_text(encoding='utf-8'))[1]
     cmake = args.cmake or shutil.which('cmake')
     if not cmake and sys.platform == 'win32':
         cmake = Path('C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe')
@@ -35,7 +42,8 @@ def main():
     logs.mkdir(parents=True, exist_ok=True)
     report = {'status': 'running', 'timeUtc': datetime.now(timezone.utc).isoformat(),
               'system': platform.platform(), 'architecture': platform.machine(),
-              'revision': REVISION, 'sourceSha256': source_digest(),
+              'revision': REVISION, 'coreVersion': core_version, 'insightVersion': INSIGHT_VERSION, 'dspVersion': dsp_version,
+              'sourceSha256': source_digest(),
               'dependency': dependency_fingerprint(dsp), 'checks': {}}
 
     def run(label, command, cwd=ROOT, timeout=900):
@@ -127,12 +135,22 @@ def main():
             consumer = base / ('consumer-' + mode)
             configure('consumer-' + mode + '-configure', ROOT / 'tests/cyinsight', consumer,
                       ['-DCYAUDIOCORE_INSIGHT_INSTALLED=ON', '-DCYAUDIOCORE_INSIGHT_TRACE=ON',
+                       '-DCyAudioCore_DIR=' + (relocated / 'lib/cmake/CyAudioCore').as_posix(),
+                       '-DCyDSP_DIR=' + (relocated / 'lib/cmake/CyDSP').as_posix(),
+                       '-DCyInsightLib_DIR=' + (prefix / 'lib/cmake/CyInsightLib').as_posix(),
+                       '-DCYAUDIOCORE_EXPECTED_CYDSP_VERSION=' + dsp_version,
+                       '-DCYAUDIOCORE_EXPECTED_CORE_VERSION=' + core_version,
                        '-DCMAKE_PREFIX_PATH=' + relocated.as_posix() + ';' + prefix.as_posix()])
             build('consumer-' + mode + '-build', consumer); deploy(prefix, consumer); test('consumer-' + mode + '-tests', consumer)
             hashes['consumer-' + mode] = hashlib.sha256((consumer / 'samples.bin').read_bytes()).hexdigest()
             minimal = base / ('minimal-' + mode)
             configure('minimal-' + mode + '-configure', ROOT / 'tests/cyinsight/package', minimal,
-                      ['-DCMAKE_PREFIX_PATH=' + relocated.as_posix() + ';' + prefix.as_posix()])
+                      ['-DCMAKE_PREFIX_PATH=' + relocated.as_posix() + ';' + prefix.as_posix(),
+                       '-DCyAudioCore_DIR=' + (relocated / 'lib/cmake/CyAudioCore').as_posix(),
+                       '-DCyDSP_DIR=' + (relocated / 'lib/cmake/CyDSP').as_posix(),
+                       '-DCyInsightLib_DIR=' + (prefix / 'lib/cmake/CyInsightLib').as_posix(),
+                       '-DCYAUDIOCORE_EXPECTED_CYDSP_VERSION=' + dsp_version, '-DCYAUDIOCORE_EXPECTED_INSIGHT=ON',
+                       '-DCYAUDIOCORE_EXPECTED_CORE_VERSION=' + core_version])
             build('minimal-' + mode + '-build', minimal); deploy(prefix, minimal); test('minimal-' + mode + '-tests', minimal)
 
         binary = base / 'off'
@@ -144,12 +162,18 @@ def main():
         installed = base / 'cyaudio-install-off'; install('off-install', binary, installed)
         minimal = base / 'minimal-off'
         configure('minimal-off-configure', ROOT / 'tests/cyinsight/package', minimal,
-                  ['-DCMAKE_PREFIX_PATH=' + installed.as_posix(), '-DCMAKE_DISABLE_FIND_PACKAGE_CyInsightLib=TRUE'])
+                  ['-DCMAKE_PREFIX_PATH=' + installed.as_posix(), '-DCMAKE_DISABLE_FIND_PACKAGE_CyInsightLib=TRUE',
+                   '-DCyAudioCore_DIR=' + (installed / 'lib/cmake/CyAudioCore').as_posix(),
+                   '-DCyDSP_DIR=' + (installed / 'lib/cmake/CyDSP').as_posix(),
+                   '-DCYAUDIOCORE_EXPECTED_CYDSP_VERSION=' + dsp_version, '-DCYAUDIOCORE_EXPECTED_INSIGHT=OFF',
+                   '-DCYAUDIOCORE_EXPECTED_CORE_VERSION=' + core_version])
         build('minimal-off-build', minimal); test('minimal-off-tests', minimal)
         parent = base / 'parent-target'
         configure('parent-target-configure', ROOT / 'tests/cyinsight/parent', parent,
                   ['-DCYAUDIOCORE_PARENT_INSIGHT_SOURCE=' + source.as_posix(),
-                   '-DCMAKE_PREFIX_PATH=' + installed.as_posix()])
+                   '-DCMAKE_PREFIX_PATH=' + installed.as_posix(),
+                   '-DCyDSP_DIR=' + (installed / 'lib/cmake/CyDSP').as_posix(),
+                   '-DCYAUDIOCORE_EXPECTED_CYDSP_VERSION=' + dsp_version])
         build('parent-target-build', parent); test('parent-target-tests', parent)
         configure('production-configure', ROOT, base / 'production',
                   ['-DCYAUDIOCORE_CYDSP_SOURCE_DIR=' + dsp.as_posix(), '-DCMAKE_DISABLE_FIND_PACKAGE_CyInsightLib=TRUE'])
