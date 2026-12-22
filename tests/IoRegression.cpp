@@ -558,6 +558,11 @@ void qualities() {
 }
 // The path overload never leaves a partial destination: validation happens first, the
 // file is written beside the destination and swapped in when complete.
+// The shared temporary folder can hold names absent from the ANSI code page, on which
+// path::string() throws: names are compared in the form the system gives.
+bool nameStartsWith(const std::filesystem::path& file, const std::string& prefix) {
+    return file.filename().native().starts_with(std::filesystem::path(prefix).native());
+}
 void atomicPaths() {
     const auto folder = cyaudio::testSupport::temporaryDirectory();
     const auto name =
@@ -570,7 +575,7 @@ void atomicPaths() {
         ~Cleanup() {
             std::error_code ec;
             for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
-                if (entry.path().filename().string().starts_with(name))
+                if (nameStartsWith(entry.path(), name))
                     std::filesystem::remove(entry.path(), ec);
         }
     } cleanup{folder, name};
@@ -581,7 +586,7 @@ void atomicPaths() {
     const auto siblings = [&] {
         unsigned count = 0;
         for (const auto& entry : std::filesystem::directory_iterator(folder))
-            count += entry.path().filename().string().starts_with(name) && entry.path() != path;
+            count += nameStartsWith(entry.path(), name) && entry.path() != path;
         return count;
     };
     {

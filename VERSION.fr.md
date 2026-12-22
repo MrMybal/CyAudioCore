@@ -6,6 +6,7 @@ CyAudioCore fournit les services audio et s'appuie sur l'API publique de CyDSP p
 
 ## Non publié
 
+- Dépendance de référence : CyDSP 0.4.7 avec ses corrections non publiées (`0ff7a86`). Les signatures publiques utilisées par Core ne changent pas, mais la disposition privée de classes a changé : reconstruire ensemble CyDSP, Core et leurs consommateurs. [Validation](docs/CyDSPCurrent.fr.md)
 - Fichiers FLAC : après un saut, la lecture rendait le bloc suivant à la place du bloc demandé, soit jusqu’à un bloc (environ 0,1 s) de retard. `AudioFileReader::read` rend maintenant les frames demandées depuis n’importe quelle position.
 - Fichiers FLAC : un saut dans le dernier bloc, un fichier sans longueur enregistrée ou un fichier tronqué pouvaient faire boucler le lecteur sans fin. La fin du fichier est maintenant signalée ; les données manquantes donnent `io_error` et le reste du fichier reste lisible.
 - Sécurité : la copie de libFLAC 1.3.1 embarquée par CHOC reçoit le contrôle de bornes de libFLAC 1.3.4 pour CVE-2020-0499 (lecture de 4 octets après un tampon du tas). [Corrections locales et provenance](docs/Licensing.md#local-corrections-to-chocs-flac-header)

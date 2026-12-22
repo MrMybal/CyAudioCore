@@ -1,6 +1,33 @@
-# Référence CyDSP courante — 4 décembre 2026
+# Référence CyDSP courante — 22 décembre 2026
 
-CyAudioCore **0.2.1** utilise désormais **CyDSP 0.4.7**, révision
+CyAudioCore utilise désormais **CyDSP 0.4.7 avec ses corrections non publiées**,
+révision `0ff7a8693103724153b02c79985dc7b4b2fbd51b`. Le numéro de version de CyDSP
+n'a pas changé : le contrôle de version exacte des packages ne distingue donc pas
+cette révision de la précédente.
+
+Les signatures publiques utilisées par Core sont inchangées. La disposition privée
+de `Fir` et d'`Adsr` a changé, ainsi que le calcul en ligne du lissage exponentiel
+(`DspMath.h`) : reconstruire CyDSP, Core et leurs consommateurs ensemble.
+
+### Validation du 22 décembre 2026
+
+Windows x64 Release, copies des commits Core `42dfba1` et CyDSP `0ff7a86`, avec
+`CYAUDIOCORE_COMPILE_CHECKS` et `CYAUDIOCORE_BUILD_TESTS` activés.
+
+| Contrôle | Résultat |
+| --- | --- |
+| Compilation complète, en-têtes publics compris | Réussie |
+| 22 des 27 tests | Réussis |
+| `pluginSleep`, `clapExtensions`, `openPlugin`, `vstState`, `pluginWorker` | **Non validés** : `cydsp_plugin_worker_fixture.exe` est bloqué puis supprimé sur le poste de test, sans doute par l'antivirus |
+| Linux x64, GCC 13.3 : archives Engine, Files, Devices, Sources et Plugins | Compilées, tests non lancés |
+
+L'hébergement isolé de plugins est couvert indirectement par la suite de CyDaw,
+construite avec les mêmes révisions. Windows x86, ARM64, Android et la matrice
+CyInsightLib n'ont pas été relancés avec cette révision.
+
+## Référence du 4 décembre 2026
+
+CyAudioCore **0.2.1** utilisait **CyDSP 0.4.7**, révision
 `9eb42b93b2491b9acfd0d57c7bad31269e19bd28`.
 Le traçage optionnel utilise **CyInsightLib 0.1.1**, tag `v0.1.1`, commit
 `bc844721f2c1be0d037cc506be4f7d0d921329a4`.
