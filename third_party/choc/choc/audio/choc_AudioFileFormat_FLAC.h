@@ -15,6 +15,17 @@
 //   CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
 //   WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 //   CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+//
+//   CyAudioCore changes to the upstream file (third_party/licenses/choc.txt), each marked
+//   "CyAudioCore:" below:
+//    - FLACReader::fillCache keeps the block delivered by a seek, instead of replacing it
+//      with the next one, and recovers from a failed seek;
+//    - FLACReader::readCallback reports the end of the stream, instead of "continue" with
+//      no data, which made libFLAC search forever;
+//    - seek_to_absolute_sample_ no longer asserts on the last frame before there is one, when
+//      the search starts inside the last frame of the file;
+//    - FLAC__bitreader_read_rice_signed_block has the bounds check of libFLAC 1.3.4
+//      (CVE-2020-0499, xiph/flac 2e7931c27eb15e387da440a37f12437e35b22dd4).
 
 #ifndef CHOC_AUDIOFILEFORMAT_FLAC_HEADER_INCLUDED
 #define CHOC_AUDIOFILEFORMAT_FLAC_HEADER_INCLUDED
@@ -5564,7 +5575,8 @@ incomplete_lsbs:
             cwords = br->consumed_words;
             words = br->words;
             ucbits = FLAC__BITS_PER_WORD - br->consumed_bits;
-            b = br->buffer[cwords] << br->consumed_bits;
+            /* CyAudioCore: bounds check of libFLAC 1.3.4, CVE-2020-0499 */
+            b = cwords < br->capacity ? br->buffer[cwords] << br->consumed_bits : 0;
         } while(cwords >= words && val < end);
     }
 
@@ -12332,7 +12344,8 @@ FLAC__bool seek_to_absolute_sample_(FLAC__StreamDecoder *decoder, FLAC__uint64 s
         if(!decoder->private_->is_seeking)
             break;
 
-        CHOC_ASSERT(decoder->private_->last_frame.header.number_type == FLAC__FRAME_NUMBER_TYPE_SAMPLE_NUMBER);
+        /* CyAudioCore: last_frame is only set once a frame has been decoded */
+        CHOC_ASSERT(0 == decoder->private_->samples_decoded || decoder->private_->last_frame.header.number_type == FLAC__FRAME_NUMBER_TYPE_SAMPLE_NUMBER);
         this_frame_sample = decoder->private_->last_frame.header.number.sample_number;
 
         if (0 == decoder->private_->samples_decoded || (this_frame_sample + decoder->private_->last_frame.header.blocksize >= upper_bound_sample && !first_seek)) {
@@ -17566,13 +17579,26 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
 
         bool fillCache (uint64_t frameIndex)
         {
+            validCacheFrames = 0;
+
             if (frameIndex != nextReadPosition)
             {
-                FLAC__stream_decoder_seek_absolute (decoder, frameIndex);
                 nextReadPosition = frameIndex;
+
+                // CyAudioCore: a successful seek has already passed the block containing the
+                // target to handleFrames, trimmed so that it starts there. Decoding another one
+                // here would put the following block in its place.
+                if (FLAC__stream_decoder_seek_absolute (decoder, frameIndex))
+                    return validCacheFrames != 0;
+
+                // CyAudioCore: after a failure the decoder refuses to work until it is flushed,
+                // and its place in the stream is unknown, so the next read has to seek again.
+                FLAC__stream_decoder_flush (decoder);
+                validCacheFrames = 0;
+                nextReadPosition = unknownPosition;
+                return false;
             }
 
-            validCacheFrames = 0;
             FLAC__stream_decoder_process_single (decoder);
             return validCacheFrames != 0;
         }
@@ -17627,13 +17653,13 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
             }
             catch (...) {}
 
-            if (s.eof())
-            {
-                s.clear();
-                *bytes = (size_t) s.gcount();
-            }
+            // CyAudioCore: the stream is cleared to stay usable, so eofCallback cannot see that it
+            // ended: this has to be said here, or libFLAC keeps asking for more data.
+            s.clear();
+            *bytes = (size_t) s.gcount();
 
-            return flac::FLAC__STREAM_DECODER_READ_STATUS_CONTINUE;
+            return *bytes != 0 ? flac::FLAC__STREAM_DECODER_READ_STATUS_CONTINUE
+                               : flac::FLAC__STREAM_DECODER_READ_STATUS_END_OF_STREAM;
         }
 
         static flac::FLAC__StreamDecoderSeekStatus seekCallback (const flac::FLAC__StreamDecoder*, flac::FLAC__uint64 absolute_byte_offset, void* context)
@@ -17718,6 +17744,7 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
         double intToFloatScaleFactor = 0;
 
         std::vector<int32_t> cache;
+        static constexpr uint64_t unknownPosition = ~static_cast<uint64_t> (0);
         uint64_t nextReadPosition = 0, cacheStart = 0;
         uint32_t numCacheFrames = 0, validCacheFrames = 0;
     };

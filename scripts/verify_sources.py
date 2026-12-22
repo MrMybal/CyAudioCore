@@ -45,6 +45,11 @@ for component in manifest['components']:
         require(hashlib.sha256(path.read_bytes()).hexdigest() == record['sha256'],
                 'Changed upstream archive: ' + str(path))
         require(component['revision'] in record['url'], 'Unpinned upstream URL: ' + name)
+        # A locally corrected upstream file keeps the hash of the original and says so itself.
+        original = record.get('upstreamSha256')
+        require(original != record['sha256'], 'Redundant upstream hash: ' + str(path))
+        require((original is not None) == (record['archivePath'] in component['adaptedFiles']),
+                'Undeclared local change: ' + str(path))
     for relative in component['adaptedFiles']:
         source = project_file(relative).read_text(encoding='utf-8')
         for copyright_line in component['copyrights']:

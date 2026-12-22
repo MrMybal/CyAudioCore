@@ -76,7 +76,8 @@
         {
           "upstreamPath": "choc/audio/choc_AudioFileFormat_FLAC.h",
           "archivePath": "third_party/choc/choc/audio/choc_AudioFileFormat_FLAC.h",
-          "sha256": "4c0da1f5e69e16964772d2e7159bdf9ff07969b521394eddb265cff7475007ae",
+          "sha256": "6682067ceb5dffe58fb2e6f5410f5f1a85bbd4d89c36b55efcb4aaa6d6411c31",
+          "upstreamSha256": "4c0da1f5e69e16964772d2e7159bdf9ff07969b521394eddb265cff7475007ae",
           "url": "https://raw.githubusercontent.com/Tracktion/choc/8af031c2ba4f5723f4b0a5ca14e0b4984af15b0e/choc/audio/choc_AudioFileFormat_FLAC.h"
         },
         {
@@ -183,9 +184,10 @@
         }
       ],
       "adaptedFiles": [
-        "src/io/WavCodec.h"
+        "src/io/WavCodec.h",
+        "third_party/choc/choc/audio/choc_AudioFileFormat_FLAC.h"
       ],
-      "scope": "Private pinned file codecs; separately adapted WAV reader/writer preserves LIST subtype/raw metadata and validates RIFF padding/lengths. Pristine upstream headers retained byte-exact. ISC wrapper and embedded permissive codec notices retained.",
+      "scope": "Private pinned file codecs; separately adapted WAV reader/writer preserves LIST subtype/raw metadata and validates RIFF padding/lengths. Upstream headers retained byte-exact, except the FLAC header: reader seeking and end-of-stream fixes and the libFLAC 1.3.4 bounds check for CVE-2020-0499, marked in the file, with the upstream hash kept as upstreamSha256. ISC wrapper and embedded permissive codec notices retained.",
       "noticePath": "third_party/licenses/choc.txt",
       "copyrights": []
     },

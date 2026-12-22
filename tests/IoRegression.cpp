@@ -15,6 +15,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 void runRealtimeAudit(void (*)(void*) noexcept, void*);
@@ -259,6 +260,210 @@ void pcmExactness() {
                         double(std::max<std::int64_t>(codes[at + i], -32767)) / 32768,
                     "exact FLAC integer roundtrip");
     }
+}
+// Every sample is a function of its position, so a block read at the wrong place shows.
+// The last third is noise: its FLAC frames are far larger than the average, which makes a
+// seek towards the end of the file start its search inside the last frame.
+std::int32_t flacCode(std::uint64_t frame, std::size_t channel, unsigned bits) {
+    const auto half = (std::int64_t(1) << (bits - 1)) - 1;
+    if (frame < 36000)
+        return std::int32_t((std::int64_t(frame) * (channel ? 3 : 1) + 17) % 30011 - 15005);
+    auto x = std::uint32_t(frame * 2 + channel) * 2654435761u;
+    x = (x ^ (x >> 15)) * 2246822519u;
+    x ^= x >> 13;
+    return std::int32_t(std::int64_t(x) % (2 * half + 1) - half);
+}
+std::string flacFile(unsigned bits, std::uint64_t frames) {
+    AudioFileInfo info;
+    info.sampleRate = 48000;
+    info.channels = 2;
+    info.encoding = bits == 16 ? AudioEncoding::pcm16 : AudioEncoding::pcm24;
+    auto out = std::make_shared<std::ostringstream>(std::ios::binary);
+    AudioFileWriter writer;
+    ok(writer.open(out, AudioFileFormat::flac, info, {}, 1000));
+    AudioBuffer<double> block;
+    ok(block.resize(2, 1000));
+    for (std::uint64_t at = 0; at < frames; at += 1000) {
+        const auto n = std::size_t(std::min<std::uint64_t>(1000, frames - at));
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            for (std::size_t i = 0; i < n; ++i)
+                block.block().channel(ch)[i] =
+                    std::ldexp(double(flacCode(at + i, ch, bits)), 1 - int(bits));
+        ok(writer.write(AudioBlock<const double>(block.block(n))));
+    }
+    ok(writer.close());
+    return out->str();
+}
+template <Sample T>
+void expectFlac(AudioFileReader& reader, std::uint64_t first, std::size_t frames, unsigned bits,
+                const char* what) {
+    const auto length = reader.info()->frames;
+    AudioBuffer<T> block;
+    ok(block.resize(2, frames));
+    std::size_t count = 0;
+    const auto status = reader.read(first, block.block(), count);
+    const auto expected =
+        std::size_t(std::min<std::uint64_t>(frames, first < length ? length - first : 0));
+    if (status != (expected < frames ? Status::end_of_stream : Status::ok) || count != expected)
+        throw std::runtime_error(std::string(what) + ": status " +
+                                 std::to_string(unsigned(status)) + " reading at frame " +
+                                 std::to_string(first));
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        for (std::size_t i = 0; i < frames; ++i) {
+            const auto code = i < expected ? flacCode(first + i, ch, bits) : 0;
+            if (block.block().channel(ch)[i] != T(std::ldexp(double(code), 1 - int(bits))))
+                throw std::runtime_error(std::string(what) + ": wrong sample at frame " +
+                                         std::to_string(first + i) + " of a read at frame " +
+                                         std::to_string(first));
+        }
+}
+std::shared_ptr<std::istream> flacStream(const std::string& bytes) {
+    return std::make_shared<std::istringstream>(bytes, std::ios::binary);
+}
+void flacSeeking(unsigned bits, std::uint64_t frames) {
+    const auto known = flacFile(bits, frames);
+    // The same file from an encoder that could not go back to write the length: the 36-bit
+    // sample count of STREAMINFO (after "fLaC", a block header and 13.5 bytes) is zero.
+    auto unknown = known;
+    unknown[21] = char(unknown[21] & 0xf0);
+    std::fill_n(unknown.begin() + 22, 4, '\0');
+    for (const auto& bytes : {known, unknown}) {
+        const auto what = bytes == known ? "FLAC" : "FLAC of unknown length";
+        AudioFileReader reader;
+        ok(reader.open(flacStream(bytes), 5000));
+        require(reader.info()->frames == frames, "FLAC length");
+        // From the start, without a seek: the reference is the written samples themselves.
+        for (std::uint64_t at = 0; at < frames; at += 1000)
+            expectFlac<double>(reader, at, 1000, bits, what);
+        // Inside a block, on its edges, across two blocks, backwards, in the last block,
+        // and the frames that follow each of these places.
+        for (const std::uint64_t at :
+             {std::uint64_t(1), std::uint64_t(1000), std::uint64_t(4095), std::uint64_t(4096),
+              std::uint64_t(4097), std::uint64_t(30000), std::uint64_t(10000), std::uint64_t(8191),
+              std::uint64_t(45000), std::uint64_t(0), std::uint64_t(777), frames - 1, frames - 1235,
+              frames - 1234, frames - 600, frames - 5000, std::uint64_t(20481)}) {
+            expectFlac<double>(reader, at, 700, bits, what);
+            expectFlac<float>(reader, at + 700, 4500, bits, what);
+        }
+        std::uint32_t seed = 20261222;
+        for (unsigned i = 0; i < 200; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const auto at = std::uint64_t(seed >> 4) % frames;
+            expectFlac<double>(reader, at, 1 + (seed >> 20) % 4999, bits, what);
+        }
+        // The first read after opening is a seek as well, here with nothing decoded before.
+        for (const auto at : {frames - 1, frames - 700, frames / 2 + 1}) {
+            AudioFileReader fresh;
+            ok(fresh.open(flacStream(bytes), 5000));
+            expectFlac<double>(fresh, at, 300, bits, what);
+        }
+    }
+    // A file cut short: what is missing is an error, not an endless search, and what is
+    // there can still be read afterwards.
+    AudioFileReader cut;
+    ok(cut.open(flacStream(known.substr(0, known.size() - known.size() / 4)), 5000));
+    AudioBuffer<double> block;
+    ok(block.resize(2, 100));
+    for (unsigned i = 0; i < 2; ++i) {
+        std::size_t count = 0;
+        require(cut.read(frames - 500, block.block(), count) == Status::io_error,
+                "FLAC read past a truncated end");
+        expectFlac<double>(cut, 10001, 5000, bits, "FLAC after a failed seek");
+    }
+}
+void flacSeeking() {
+    for (const auto bits : {16u, 24u}) {
+        flacSeeking(bits, 13 * 4096 + 1234); // Ends with a short block.
+        flacSeeking(bits, 14 * 4096);        // Ends with the largest frame of the file.
+    }
+}
+// CVE-2020-0499: a Rice-coded value that ends on the very last bit of a full bit-reader
+// buffer made libFLAC 1.3.1 load the word after that buffer. The file below is valid; the
+// overread is only visible to AddressSanitizer (CYAUDIOCORE_SANITIZE_ADDRESS).
+struct BitWriter {
+    std::string bytes;
+    unsigned used = 0;
+    void put(std::uint64_t value, unsigned bits) {
+        while (bits--) {
+            if (!used)
+                bytes.push_back('\0');
+            if (value >> bits & 1)
+                bytes.back() = char(static_cast<unsigned char>(bytes.back()) | (0x80u >> used));
+            used = (used + 1) % 8;
+        }
+    }
+    void zeros(std::size_t count) {
+        while (count--)
+            put(0, 1);
+    }
+    std::size_t size() const {
+        return bytes.size() * 8 - (used ? 8 - used : 0);
+    }
+};
+unsigned flacCrc(std::string_view bytes, unsigned bits, unsigned polynomial) {
+    unsigned crc = 0;
+    for (const char c : bytes) {
+        crc ^= unsigned(static_cast<unsigned char>(c)) << (bits - 8);
+        for (unsigned i = 0; i < 8; ++i)
+            crc = (crc << 1 ^ (crc >> (bits - 1) & 1 ? polynomial : 0)) & ((1u << bits) - 1);
+    }
+    return crc;
+}
+void flacReaderBounds() {
+    constexpr std::size_t buffer = 8192 * 8; // libFLAC's bit reader holds 8192 bytes.
+    constexpr unsigned frames = 16;
+    BitWriter w;
+    for (const char c : std::string_view("fLaC"))
+        w.put(static_cast<unsigned char>(c), 8);
+    w.put(0x80, 8); // Last metadata block: STREAMINFO.
+    w.put(34, 24);
+    w.put(frames, 16);
+    w.put(frames, 16);
+    w.put(0, 48); // Frame sizes unknown.
+    w.put(48000, 20);
+    w.put(0, 3);  // One channel.
+    w.put(23, 5); // 24 bits.
+    w.put(frames, 36);
+    w.put(0, 64); // No MD5.
+    w.put(0, 64);
+    const auto frame = w.bytes.size();
+    w.put(0xfff8, 16); // Fixed block size.
+    w.put(0x6, 4);     // Block size - 1 in 8 bits.
+    w.put(0xa, 4);     // 48 kHz.
+    w.put(0, 4);
+    w.put(0x6, 3);
+    w.put(0, 1);
+    w.put(0, 8); // Frame number.
+    w.put(frames - 1, 8);
+    w.put(flacCrc(std::string_view(w.bytes).substr(frame), 8, 0x07), 8);
+    w.put(0x08 << 1, 8); // Fixed predictor, order 0.
+    w.put(0, 2);         // 4-bit Rice parameters,
+    w.put(0, 4);         // one partition,
+    w.put(1, 4);         // parameter 1.
+    std::vector<std::int64_t> codes;
+    const auto rice = [&](std::size_t zeros, unsigned low) {
+        w.zeros(zeros);
+        w.put(1, 1);
+        w.put(low, 1);
+        const auto folded = std::int64_t(zeros * 2 + low);
+        codes.push_back(folded & 1 ? -(folded >> 1) - 1 : folded >> 1);
+    };
+    rice(buffer - 640 - w.size(), 0);   // Up to 80 bytes before the end of the first buffer,
+    rice(2 * buffer - 2 - w.size(), 1); // then exactly to the end of the second one.
+    require(w.size() == 2 * buffer, "FLAC bounds layout");
+    for (unsigned i = 0; i < frames - 2; ++i)
+        rice(i, i & 1);
+    w.zeros((8 - w.used) % 8);
+    w.put(flacCrc(std::string_view(w.bytes).substr(frame), 16, 0x8005), 16);
+    AudioFileReader reader;
+    ok(reader.open(flacStream(w.bytes), frames));
+    AudioBuffer<double> block;
+    ok(block.resize(1, frames));
+    std::size_t count = 0;
+    ok(reader.read(0, block.block(), count));
+    for (unsigned i = 0; i < frames; ++i)
+        require(block.block().channel(0)[i] == std::ldexp(double(codes[i]), -23),
+                "FLAC value at the end of the bit buffer");
 }
 // Accepts a bounded number of bytes, then fails like a full disk. Rewriting bytes that
 // already exist (header finalisation) keeps working, as it does on a real device.
@@ -707,6 +912,8 @@ void virtualDevice() {
 void ioRegression() {
     files();
     pcmExactness();
+    flacSeeking();
+    flacReaderBounds();
     writeFailures();
     qualities();
     atomicPaths();
