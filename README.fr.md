@@ -9,7 +9,7 @@
     <td width="400" align="center" valign="middle"><strong>CyAudioCore</strong><br><sub>C++20 audio</sub></td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de la bibliothèque</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.1</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.1</strong></a><br><strong><sub>En dévelop&shy;pement</sub></strong></p>
     </td>
   </tr>
 </table>
@@ -20,7 +20,9 @@ Bibliothèque audio C++20 pour les développeurs de moteurs audio, de stations d
 
 > **EN DÉVELOPPEMENT · 0.2.1**
 >
-> Disponible sous forme de sources. Consulter les [changements et limites connus](VERSION.fr.md) avant l’intégration.
+> Cette mise à jour des sources corrige le positionnement et la détection de fin de flux des fichiers FLAC. Les [notes de version](VERSION.fr.md) précisent le contrôle de bornes ajouté au décodeur et les limites connues.
+>
+> **Vous utilisez déjà CyDSP 0.4.7 ?** Recompilez ensemble CyDSP, CyAudioCore, votre application et les processus hôtes de plugins. La version corrigée porte le même numéro, mais la disposition en mémoire de `Adsr` et de `Fir` a changé.
 
 ## À propos de CyAudioCore
 
@@ -47,7 +49,7 @@ Le [lecteur hors ligne](Documentation/Documentation.html#/fr/overview) s’ouvre
 
 ## Installation
 
-CyAudioCore demande CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x ou 0.4.x (minimum 0.3.0). La dépendance courante est CyDSP 0.4.7. Les en-têtes et les archives doivent être reconstruits ensemble pour l’ABI cible. La validation actuelle de Core porte sur Windows x64. Les plateformes et le matériel couverts sont précisés dans les [notes de version](VERSION.fr.md).
+CyAudioCore demande CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x ou 0.4.x (minimum 0.3.0). Pour reproduire la compilation de référence sous Windows x64, utilisez [CyDSP 0.4.7 à la révision `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8). Elle corrige l’automatisation des enveloppes ADSR, les boucles de samples et les fondus de bypass des graphes. CMake vérifie la version installée mais ne distingue pas les révisions de la 0.4.7.
 
 Avec les paquets CyAudioCore et CyDSP installés dans le même préfixe, ajoutez ceci au `CMakeLists.txt` de votre application :
 

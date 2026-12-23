@@ -86,8 +86,8 @@ The site contains the complete manual, a byte-identical `index.html` and `.nojek
 Inspect and scan the updated files before committing to `main`. GitHub Pages
 publishes `main` from `/docs`; a separate deployment branch is not required.
 Do not copy the repository root, authoring workspace or build directory to Pages.
-Update the deployment branch after each manual change; pushing `main` alone does
-not update the hosted manual. No custom workflow or remote build is required.
+Commit both `Documentation/` and the matching generated files under `docs/` on
+`main` after each manual change. No custom workflow or remote build is required.
 
 GitHub runs its managed Pages deployment even for a prebuilt branch source.
 See [GitHub's publishing-source documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).

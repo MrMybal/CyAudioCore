@@ -9,7 +9,7 @@
     <td width="400" align="center" valign="middle"><strong>CyAudioCore</strong><br><sub>C++20 audio</sub></td>
     <td width="300" align="right" valign="top">
       <p><sub>Library license</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.1</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.1</strong></a><br><strong><sub>In develop&shy;ment</sub></strong></p>
     </td>
   </tr>
 </table>
@@ -20,7 +20,9 @@ A C++20 audio library for developers building audio engines, workstations and mu
 
 > **IN DEVELOPMENT · 0.2.1**
 >
-> Available as source. Read the [changes and known limitations](VERSION.md) before integrating it.
+> This source update fixes FLAC seeking and end-of-stream handling. See the [version notes](VERSION.md) for the decoder bounds check and known limitations.
+>
+> **Already using CyDSP 0.4.7?** Rebuild CyDSP, CyAudioCore, your application and plugin workers together. The corrected library has the same version number but changes the memory layout of `Adsr` and `Fir`.
 
 ## About CyAudioCore
 
@@ -47,7 +49,7 @@ Open the [offline reader](Documentation/Documentation.html#/en/overview) from a 
 
 ## Installation
 
-CyAudioCore requires CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). The current dependency is CyDSP 0.4.7. Rebuild matching headers and archives for the target ABI. Current Core validation covers Windows x64. See the [version notes](VERSION.md) for platform and hardware coverage.
+CyAudioCore requires CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). For the Windows x64 reference build, use [CyDSP 0.4.7 at `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8). It includes the fixes for ADSR automation, sample loops and graph bypass fades. CMake checks the installed version but cannot distinguish revisions of 0.4.7.
 
 With CyAudioCore and CyDSP installed in the same prefix, add this to your application's `CMakeLists.txt`:
 

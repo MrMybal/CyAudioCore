@@ -1,15 +1,44 @@
-# Référence CyDSP courante — 22 décembre 2026
+# Référence CyDSP courante — 23 décembre 2026
 
-CyAudioCore utilise désormais **CyDSP 0.4.7 avec ses corrections non publiées**,
-révision `0ff7a8693103724153b02c79985dc7b4b2fbd51b`. Le numéro de version de CyDSP
-n'a pas changé : le contrôle de version exacte des packages ne distingue donc pas
-cette révision de la précédente.
+La compilation de référence de CyAudioCore utilise **CyDSP 0.4.7**, révision
+[`478a1715ad2cb8857eb67b3444c92640e577c6b8`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
+Elle inclut les corrections de `0ff7a86` pour les enveloppes ADSR, les boucles de
+samples et les fondus de bypass des graphes. Seule la documentation de CyDSP a
+changé entre ces deux révisions.
 
-Les signatures publiques utilisées par Core sont inchangées. La disposition privée
-de `Fir` et d'`Adsr` a changé, ainsi que le calcul en ligne du lissage exponentiel
-(`DspMath.h`) : reconstruire CyDSP, Core et leurs consommateurs ensemble.
+Core utilise les API publiques de la copie fournie par `CYAUDIOCORE_CYDSP_SOURCE_DIR`
+ou du paquet installé. La version CMake 0.4.7 ne distingue pas la révision initiale
+des révisions corrigées. Les signatures utilisées par Core restent identiques,
+mais la disposition en mémoire de `Fir` et d’`Adsr` ainsi que le lissage exponentiel
+dans `DspMath.h` ont changé depuis la 0.4.7 initiale. Recompilez ensemble CyDSP,
+Core, les applications et les processus hôtes de plugins.
 
-### Validation du 22 décembre 2026
+## Validation du 23 décembre 2026
+
+Sous Windows x64, MSVC 19.40 en Release, les en-têtes publics et les archives
+statiques ont été compilés avec CyDSP `478a171`. Les **27 suites CTest** ont réussi,
+y compris la lecture FLAC, la composition DSP et les cinq suites de plugins qui
+n’avaient pas pu être validées le 22 décembre. Les tests utilisent des périphériques
+virtuels et les plugins de test du projet. PortAudio et le traçage étaient désactivés.
+
+Après installation et déplacement des paquets, le consommateur a compilé et
+fonctionné. CMake accepte aussi CyDSP chargé avant Core. Le contrôle facultatif
+`--require-adsr-progress` vérifie que la phase de relâchement de `cyaudio::Adsr`
+se termine après 24 trames à 48 kHz, même si les paramètres sont renvoyés à chaque
+bloc de huit trames. Le même test a détecté le redémarrage de cette phase avec
+l’ancien paquet 0.4.7.
+
+Pour reproduire ces contrôles avec un dossier CyDSP voisin à la révision indiquée,
+exécutez les commandes suivantes depuis la racine de CyAudioCore sous Windows x64.
+
+```sh
+cmake -S . -B build/check-dsp -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_COMPILE_CHECKS=ON -DCYAUDIOCORE_BUILD_TESTS=ON
+cmake --build build/check-dsp --config Release
+ctest --test-dir build/check-dsp -C Release --output-on-failure
+python scripts/validate_dsp_package.py --build-dir build/check-dsp --cydsp-source ../CyDSP --require-prepared-optimizations --require-adsr-progress
+```
+
+## Validation du 22 décembre 2026
 
 Windows x64 Release, copies des commits Core `42dfba1` et CyDSP `0ff7a86`, avec
 `CYAUDIOCORE_COMPILE_CHECKS` et `CYAUDIOCORE_BUILD_TESTS` activés.

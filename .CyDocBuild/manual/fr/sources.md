@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 2
+sourceRevision: 3
 parent: overview
 previous: audio
 next: midi
@@ -16,6 +16,8 @@ kind: guide
 `AudioFileReader` et `AudioFileWriter` effectuent des accès fichier et peuvent allouer. Utilisez-les sur les threads de contrôle ou de travail. Interrogez `audioFileFormats()` pour les capacités réelles de lecture/écriture, limites de canaux et encodages acceptés. Les codecs de plateforme dépendent des encodeurs installés dans l’OS ; une valeur d’énumération ne garantit pas un encodeur disponible.
 
 Le PCM entier WAV/AIFF/AIFC/CAF suit les conventions d’échantillons normalisés. L’export entier arrondit et borne dans la plage de destination. Des métadonnées absentes restent absentes ; l’écriture par chemin remplace la destination par un temporaire terminé à la fermeture. Vérifiez les échecs de `write`, `flush` et `close`, y compris le remplacement final.
+
+Pour un fichier FLAC, `AudioFileReader::read(first, block, count)` commence à la trame demandée, même dans le dernier bloc compressé. Si la demande dépasse la fin du fichier, le lecteur renvoie `Status::end_of_stream`, indique dans `count` le nombre de trames lues et complète le bloc par du silence. Si un fichier tronqué ne contient pas toutes les trames annoncées, la lecture des données manquantes renvoie `Status::io_error`. Vous pouvez encore lire une partie intacte en amont.
 
 ## Préparer la lecture d’un fichier {#playback}
 

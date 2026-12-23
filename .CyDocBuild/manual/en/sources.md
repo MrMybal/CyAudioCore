@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 2
+revision: 3
 parent: overview
 previous: audio
 next: midi
@@ -16,6 +16,8 @@ kind: guide
 `AudioFileReader` and `AudioFileWriter` perform I/O and can allocate. Use them on control or worker threads. Query `audioFileFormats()` for actual read/write capabilities, channel limits and writable encodings. Platform codecs depend on the installed OS encoders; an enum entry does not guarantee an available encoder.
 
 WAV/AIFF/AIFC/CAF integer PCM uses normalized sample conventions. Integer exports round and clip to the destination range. Empty metadata remains empty; path writes commit a completed temporary file on close. Check `write`, `flush` and `close` failures, including final replacement errors.
+
+For FLAC, `AudioFileReader::read(first, block, count)` starts at the requested frame, even inside the last compressed block. If the request extends past the end, the reader returns `Status::end_of_stream`, sets `count` to the number of frames read and fills the remainder with silence. If a truncated file is missing frames within its declared length, the read returns `Status::io_error`. You can still read an earlier intact part of the file.
 
 ## Prepare file playback {#playback}
 

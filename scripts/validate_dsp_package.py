@@ -15,6 +15,7 @@ p.add_argument('--build-dir', type=Path, required=True)
 p.add_argument('--cydsp-source', type=Path, default=ROOT.parent/'CyDSP')
 p.add_argument('--require-current-dynamics', action='store_true', help='Verify the newer Dynamics::minimumAppliedGain installed symbol')
 p.add_argument('--require-prepared-optimizations', action='store_true', help='Verify the b973c1b prepared/mixed DSP APIs and explicit quality defaults')
+p.add_argument('--require-adsr-progress', action='store_true', help='Check that repeated parameters preserve ADSR release progress (CyDSP 0ff7a86 or later)')
 p.add_argument('--incompatible-dsp-prefix', type=Path, help='Optional installed different DSP version: verify rejection of a preloaded incompatible target')
 p.add_argument('--cmake', default=r'C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe')
 a = p.parse_args()
@@ -32,6 +33,7 @@ source.mkdir()
 report = {'status': 'running', 'sourceSha256': source_digest(), 'dependency': dependency_fingerprint(a.cydsp_source),
           'currentDynamicsRequired': a.require_current_dynamics or a.require_prepared_optimizations,
           'preparedOptimizationsRequired': a.require_prepared_optimizations,
+          'adsrProgressRequired': a.require_adsr_progress,
           'expectedDependencyVersion': '.'.join(map(str, dependency_version)),
           'portAudio': portaudio, 'physicalDevices': False, 'folder': str(folder)}
 environment = {key.upper(): value for key, value in os.environ.items()}
@@ -62,6 +64,8 @@ with (source/'CMakeLists.txt').open('a', encoding='utf-8', newline='\n') as gene
     generated.write('target_compile_definitions(consumer PRIVATE '+ ' '.join(
         'EXPECT_CYDSP_VERSION_'+part+'='+str(value)
         for part, value in zip(('MAJOR', 'MINOR', 'PATCH'), dependency_version))+')\n')
+    if a.require_adsr_progress:
+        generated.write('target_compile_definitions(consumer PRIVATE EXPECT_ADSR_PROGRESS=1)\n')
 if a.require_current_dynamics or a.require_prepared_optimizations:
     with (source/'CMakeLists.txt').open('a', encoding='utf-8', newline='\n') as generated:
         generated.write('target_compile_definitions(consumer PRIVATE EXPECT_CURRENT_DYNAMICS=1)\n')
@@ -81,6 +85,7 @@ if a.require_prepared_optimizations:
 #include <cydsp/spatial/SpatialMath.h>
 #endif
 #include <cmath>
+#include <cstdio>
 #include <type_traits>
 #include <utility>
 static_assert(std::is_same_v<cyaudio::AudioBlock<float>,cydsp::AudioBlock<float>>);
@@ -181,10 +186,25 @@ int main() {
     if (sample.prepare(input.block(),48000)!=Status::ok || grains.prepare({48000,8,1},sample,2)!=Status::ok ||
         grains.trigger({})!=Status::ok || grains.process(out)!=Status::ok) return 8;
     // CyDSP 0.3 block forms used by the Core synthesizer, linked from the installed archive.
-    cydsp::Adsr envelope; float curve[8];
+    cyaudio::Adsr envelope; float curve[8];
     if (envelope.prepare(48000)!=Status::ok || envelope.setParameters({0,0,1,0})!=Status::ok) return 34;
     envelope.noteOn(); envelope.process(std::span<float>(curve));
     for (auto value : curve) if (value!=1.f) return 35;
+#if defined(EXPECT_ADSR_PROGRESS)
+    // Both archives report 0.4.7. Repeating the parameters used to restart release.
+    const cyaudio::AdsrParameters shape{0,0,1,.0005}; // 24 frames at 48 kHz
+    if (envelope.setParameters(shape)!=Status::ok) return 52;
+    envelope.noteOff();
+    for (int i=0;i<3;++i) {
+        if (envelope.setParameters(shape)!=Status::ok) return 53;
+        envelope.process(std::span<float>(curve));
+        if (envelope.active()!=(i<2)) {
+            std::fputs("Unexpected ADSR release duration. Rebuild CyDSP and Core with the corrected CyDSP headers and archives.\\n",stderr);
+            return 54;
+        }
+    }
+    if (curve[6]<=0 || curve[7]!=0) return 55;
+#endif
     double position=0; std::size_t inside=0;
     if (sample.render(position,1,cydsp::SampleInterpolation::linear,out,inside)!=Status::ok ||
         inside!=8 || position!=8 || out.channel(0)[7]!=.25f) return 36;
