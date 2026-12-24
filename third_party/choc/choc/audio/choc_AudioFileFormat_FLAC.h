@@ -22,6 +22,10 @@
 //      with the next one, and recovers from a failed seek;
 //    - FLACReader::readCallback reports the end of the stream, instead of "continue" with
 //      no data, which made libFLAC search forever;
+//    - FLACReader::handleFrames refuses a frame with fewer channels than STREAMINFO announces,
+//      instead of reading the missing ones through null pointers;
+//    - the FLACWriter constructor stops when libFLAC refuses the format, instead of using the
+//      encoder it has just deleted;
 //    - seek_to_absolute_sample_ no longer asserts on the last frame before there is one, when
 //      the search starts inside the last frame of the file;
 //    - FLAC__bitreader_read_rice_signed_block has the bounds check of libFLAC 1.3.4
@@ -17617,11 +17621,20 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
             setCacheSize (static_cast<uint32_t> (info.max_blocksize));
         }
 
-        void handleFrames (const int32_t* const* buffer, uint32_t numFrames)
+        void handleFrames (const int32_t* const* buffer, uint32_t numFrames, uint32_t numChannels)
         {
             if (isDummyLengthScan)
             {
                 properties.numFrames += numFrames;
+                return;
+            }
+
+            // CyAudioCore: libFLAC only provides the channels of this frame. One with fewer than
+            // STREAMINFO is damaged: nothing is cached, and the next read has to seek again.
+            if (numChannels < properties.numChannels)
+            {
+                validCacheFrames = 0;
+                nextReadPosition = unknownPosition;
                 return;
             }
 
@@ -17713,7 +17726,8 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
 
         static flac::FLAC__StreamDecoderWriteStatus writeCallback (const flac::FLAC__StreamDecoder*, const flac::FLAC__Frame* frame, const flac::FLAC__int32* const* buffer, void* context)
         {
-            static_cast<FLACReader*> (context)->handleFrames (buffer, static_cast<uint32_t> (frame->header.blocksize));
+            static_cast<FLACReader*> (context)->handleFrames (buffer, static_cast<uint32_t> (frame->header.blocksize),
+                                                                static_cast<uint32_t> (frame->header.channels));
             return flac::FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
         }
 
@@ -17778,7 +17792,11 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
             if (FLAC__stream_encoder_init_stream (encoder,
                                                   writeCallback, seekCallback, encodeTellCallback, metadataCallback,
                                                   this) != flac::FLAC__STREAM_ENCODER_INIT_STATUS_OK)
+            {
+                // CyAudioCore: createWriter reports the missing encoder, nothing below can use it.
                 deleteEncoder();
+                return;
+            }
 
             cache.resize (properties.numChannels * cacheNumFrames);
             cacheChannels.resize (properties.numChannels);

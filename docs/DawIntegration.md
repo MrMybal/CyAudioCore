@@ -85,6 +85,13 @@ implementation is empty. `ReadAheadSource` keeps usable pages and repositions it
 worker when the cache window cannot cover the next block. Rebuild applications and
 precompiled source implementations against the updated `AudioSource` virtual interface.
 
+The transport also passes its loop to `AudioSource::setLoop` on the audio thread, when the
+command applies; the default implementation is empty. The `ReadAheadSource` worker then
+continues at the start of the loop once it has read the end, so a wrap needs no seek and
+causes no underrun. A loop shorter than a page is repeated inside it. When the loop changes
+during playback, the cached frames that the new loop still plays are kept. A change made
+less than one worker read before the loop end can still miss that first wrap.
+
 WaveformPeakCache stores per-channel min/max/RMS at power-of-two bucket scales.
 Build/save/load perform I/O on the control/worker owner. Read-only level selection
 and peak views allocate nothing. The original cache format carries source size/
@@ -192,8 +199,10 @@ The other platforms currently report no native codec adapter; portable file
 formats remain usable. No embedded MP3 encoder or copyleft dependency was added.
 
 The Windows platform reader indexes decoded frames once with bounded memory.
-Sequential reads are cached; a nonsequential seek replays decoding from the
-beginning to preserve exact decoded-frame indexing. Large-file random seeks via
+Sequential reads are cached and a forward seek decodes on. A backward seek starts
+a new decoder at the beginning of the file, which preserves exact decoded-frame
+indexing. The file stays open: it can be renamed, replaced or deleted meanwhile,
+and the reader keeps the content it opened. Large-file random seeks via
 this fallback are therefore O(position); use portable formats for editing/cache
 files. Portable MP3 reading remains the first-choice decoder. Native stream
 overloads are not implemented; path APIs select native codecs.

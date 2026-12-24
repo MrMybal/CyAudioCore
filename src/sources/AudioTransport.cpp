@@ -89,6 +89,7 @@ template <Sample T> struct AudioTransport<T>::State {
     SpscQueue<TransportCommand> commands;
     std::uint64_t frame = 0, loopFirst = 0, loopEnd = 0;
     bool playing = false, loop = false;
+    bool loopChanged = true; // The source may still follow the loop of an earlier transport.
     std::uint32_t underruns = 0;
     std::atomic<std::uint32_t> revision{0}, low{0}, high{0}, flags{0}, misses{0};
     void publish() noexcept {
@@ -170,8 +171,13 @@ Status AudioTransport<T>::process(AudioBlock<T> out, UnderrunPolicy policy) noex
             s.loop = command.enabled;
             s.loopFirst = command.first;
             s.loopEnd = command.end;
+            s.loopChanged = true;
             break;
         }
+    if (s.loopChanged) {
+        s.source->setLoop(s.loop ? s.loopFirst : 0, s.loop ? s.loopEnd : 0);
+        s.loopChanged = false;
+    }
     // readAt overwrites the reported prefix. Clear only gaps/tails, rather than
     // writing the entire destination once before the source writes it again.
     Status result = Status::ok;

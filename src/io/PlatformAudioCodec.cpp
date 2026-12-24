@@ -1,7 +1,9 @@
-#include "cyaudio/core/DspTypes.h"
 #include "PlatformAudioCodec.h"
+#include "cyaudio/core/DspTypes.h"
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <mutex>
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -9,9 +11,9 @@
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
-#include <propvarutil.h>
 #include <windows.h>
 #include <wrl/client.h>
+#include <wrl/implements.h>
 namespace cyaudio::detail {
 namespace {
 using Microsoft::WRL::ComPtr;
@@ -221,8 +223,105 @@ struct Writer : PlatformAudioWriter {
         return frames(b);
     }
 };
+// Shared like Media Foundation's own files: others can rename, replace or delete the file while
+// it is read. They cannot start writing to it, but one that already does is accepted.
+struct ReadOnlyFile {
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    explicit ReadOnlyFile(const std::filesystem::path& path) {
+        constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_DELETE;
+        for (const DWORD sharing : {share, share | FILE_SHARE_WRITE}) {
+            handle = CreateFileW(path.c_str(), GENERIC_READ, sharing, nullptr, OPEN_EXISTING,
+                                 FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (handle != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION)
+                break;
+        }
+    }
+    ~ReadOnlyFile() {
+        if (handle != INVALID_HANDLE_VALUE)
+            CloseHandle(handle);
+    }
+    ReadOnlyFile(const ReadOnlyFile&) = delete;
+    ReadOnlyFile& operator=(const ReadOnlyFile&) = delete;
+};
+// One position in a file whose handle is shared with the streams of earlier source readers.
+class FileStream : public Microsoft::WRL::RuntimeClass<
+                       Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IStream> {
+  public:
+    FileStream(std::shared_ptr<const ReadOnlyFile> source, std::uint64_t bytes)
+        : file(std::move(source)), size(bytes) {}
+    STDMETHODIMP Read(void* out, ULONG bytes, ULONG* count) override {
+        const std::lock_guard lock(mutex);
+        OVERLAPPED at{}; // The shared handle's own position is never used.
+        at.Offset = DWORD(position);
+        at.OffsetHigh = DWORD(position >> 32);
+        DWORD done = 0;
+        const auto error =
+            ReadFile(file->handle, out, bytes, &done, &at) ? ERROR_SUCCESS : GetLastError();
+        position += done;
+        if (count)
+            *count = done;
+        if (error != ERROR_SUCCESS && error != ERROR_HANDLE_EOF)
+            return HRESULT_FROM_WIN32(error);
+        return done < bytes ? S_FALSE : S_OK;
+    }
+    STDMETHODIMP Seek(LARGE_INTEGER move, DWORD origin, ULARGE_INTEGER* result) override {
+        const std::lock_guard lock(mutex);
+        if (origin > STREAM_SEEK_END)
+            return STG_E_INVALIDFUNCTION;
+        const auto from = origin == STREAM_SEEK_SET   ? 0
+                          : origin == STREAM_SEEK_CUR ? std::int64_t(position)
+                                                      : std::int64_t(size);
+        if (move.QuadPart < -from || move.QuadPart > INT64_MAX - from)
+            return STG_E_INVALIDFUNCTION;
+        position = std::uint64_t(from + move.QuadPart);
+        if (result)
+            result->QuadPart = position;
+        return S_OK;
+    }
+    STDMETHODIMP Stat(STATSTG* out, DWORD) override {
+        if (!out)
+            return STG_E_INVALIDPOINTER;
+        *out = {};
+        out->type = STGTY_STREAM;
+        out->cbSize.QuadPart = size;
+        out->grfMode = STGM_READ;
+        return S_OK;
+    }
+    STDMETHODIMP Write(const void*, ULONG, ULONG*) override {
+        return STG_E_ACCESSDENIED;
+    }
+    STDMETHODIMP SetSize(ULARGE_INTEGER) override {
+        return STG_E_ACCESSDENIED;
+    }
+    STDMETHODIMP CopyTo(IStream*, ULARGE_INTEGER, ULARGE_INTEGER*, ULARGE_INTEGER*) override {
+        return E_NOTIMPL;
+    }
+    STDMETHODIMP Commit(DWORD) override {
+        return S_OK;
+    }
+    STDMETHODIMP Revert() override {
+        return S_OK;
+    }
+    STDMETHODIMP LockRegion(ULARGE_INTEGER, ULARGE_INTEGER, DWORD) override {
+        return STG_E_INVALIDFUNCTION;
+    }
+    STDMETHODIMP UnlockRegion(ULARGE_INTEGER, ULARGE_INTEGER, DWORD) override {
+        return STG_E_INVALIDFUNCTION;
+    }
+    STDMETHODIMP Clone(IStream**) override {
+        return E_NOTIMPL;
+    }
+
+  private:
+    std::shared_ptr<const ReadOnlyFile> file;
+    std::mutex mutex;
+    std::uint64_t position = 0, size = 0;
+};
 struct Reader : choc::audio::AudioFileReader {
     Session session;
+    std::filesystem::path name; // Only a hint for the container: the file stays open.
+    std::shared_ptr<const ReadOnlyFile> file;
+    std::uint64_t fileBytes = 0;
     ComPtr<IMFSourceReader> reader;
     choc::audio::AudioFileProperties properties;
     std::vector<float> cached;
@@ -236,14 +335,35 @@ struct Reader : choc::audio::AudioFileReader {
         ThreadCom com;
         reader.Reset();
     }
+    // A source reader at the first frame, or null.
+    ComPtr<IMFSourceReader> start() {
+        const auto stream = Microsoft::WRL::Make<FileStream>(file, fileBytes);
+        ComPtr<IMFByteStream> bytes;
+        ComPtr<IMFAttributes> attributes;
+        ComPtr<IMFSourceReader> result;
+        ComPtr<IMFMediaType> type;
+        if (!stream || FAILED(MFCreateMFByteStreamOnStream(stream.Get(), &bytes)) ||
+            FAILED(bytes.As(&attributes)) ||
+            FAILED(attributes->SetString(MF_BYTESTREAM_ORIGIN_NAME, name.c_str())) ||
+            FAILED(MFCreateSourceReaderFromByteStream(bytes.Get(), nullptr, &result)) ||
+            FAILED(result->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE)) ||
+            FAILED(result->SetStreamSelection(DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM), TRUE)) ||
+            FAILED(MFCreateMediaType(&type)) ||
+            FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio)) ||
+            FAILED(type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float)) ||
+            FAILED(result->SetCurrentMediaType(DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM), nullptr,
+                                               type.Get())))
+            return {};
+        return result;
+    }
+    // Starts again with a new source reader. After IMFSourceReader::SetCurrentPosition, Windows
+    // sometimes never returns from the next ReadSample when the decoder was in mid-stream.
     bool rewind() {
         ThreadCom com;
-        PROPVARIANT v;
-        PropVariantInit(&v);
-        v.vt = VT_I8;
-        v.hVal.QuadPart = 0;
-        if (FAILED(reader->SetCurrentPosition(GUID_NULL, v)))
+        auto next = start();
+        if (!next)
             return false;
+        reader = std::move(next);
         cached.clear();
         offset = 0;
         position = 0;
@@ -309,20 +429,18 @@ struct Reader : choc::audio::AudioFileReader {
     }
     bool initialise(const std::filesystem::path& path) {
         ThreadCom com;
-        if (FAILED(session.mf) ||
-            FAILED(MFCreateSourceReaderFromURL(path.c_str(), nullptr, &reader)))
+        if (FAILED(session.mf))
             return false;
-        if (FAILED(reader->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE)) ||
-            FAILED(reader->SetStreamSelection(DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM), TRUE)))
+        name = path;
+        file = std::make_shared<const ReadOnlyFile>(path);
+        LARGE_INTEGER bytes{};
+        if (file->handle == INVALID_HANDLE_VALUE || !GetFileSizeEx(file->handle, &bytes))
+            return false;
+        fileBytes = std::uint64_t(bytes.QuadPart);
+        reader = start();
+        if (!reader)
             return false;
         ComPtr<IMFMediaType> type;
-        if (FAILED(MFCreateMediaType(&type)) ||
-            FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio)) ||
-            FAILED(type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float)) ||
-            FAILED(reader->SetCurrentMediaType(DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM), nullptr,
-                                               type.Get())))
-            return false;
-        type.Reset();
         UINT32 rate = 0, channels = 0, bits = 0;
         if (FAILED(
                 reader->GetCurrentMediaType(DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &type)) ||

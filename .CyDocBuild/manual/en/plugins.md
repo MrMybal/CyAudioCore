@@ -4,7 +4,7 @@ title: Host plugins
 description: Load CLAP and select the plugin lifecycle.
 section: Plugins
 order: 5
-revision: 3
+revision: 4
 previous: midi
 next: clap
 kind: guide
@@ -14,7 +14,7 @@ kind: guide
 
 Built-in CLAP, VST3, LV2 and JSFX providers always use separate processes. Scans are disposable workers and each live instance has its own worker, including its editor. CLAP preset discovery is isolated too. Supply an absolute executable path; a missing path returns `invalid_argument`. No failure falls back to loading a foreign module inside the engine.
 
-Build `cyaudio_plugin_worker` with `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON`, or provide an application helper linked to `CyAudioCore::Plugins` that recognizes `--cydsp-worker <mapping>` and calls `runPluginWorker`. Match its ABI and protocol version 4 to the library.
+Build `cyaudio_plugin_worker` with `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON`, or provide an application helper linked to `CyAudioCore::Plugins` that recognizes `--cydsp-worker <mapping>` and calls `runPluginWorker`. Match its ABI and protocol version 5 to the library.
 
 This control-thread helper takes absolute paths and loads the first descriptor returned by the chosen module. A user-facing browser should let the user select a descriptor instead.
 

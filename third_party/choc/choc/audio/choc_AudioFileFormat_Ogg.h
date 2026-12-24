@@ -15,6 +15,11 @@
 //   CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
 //   WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 //   CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+//
+//   CyAudioCore change to the upstream file (third_party/licenses/choc.txt), marked
+//   "CyAudioCore:" below:
+//    - OggReader::fillCache reads only the channels that the current link of a chained stream
+//      has, when there are fewer than in the first link.
 
 #ifndef CHOC_AUDIOFILEFORMAT_OGG_HEADER_INCLUDED
 #define CHOC_AUDIOFILEFORMAT_OGG_HEADER_INCLUDED
@@ -59562,7 +59567,6 @@ struct OggAudioFileFormat<supportWriting>::Implementation
             cacheEnd = frameIndex + cache.getNumFrames();
 
             int bitStream = 0;
-            auto numChannels = cache.getNumChannels();
             auto viewToFill = cache.getView();
 
             while (viewToFill.getNumFrames() != 0)
@@ -59580,8 +59584,17 @@ struct OggAudioFileFormat<supportWriting>::Implementation
                     return true;
                 }
 
-                copy (viewToFill.getStart (static_cast<uint32_t> (framesAvailable)),
-                      choc::buffer::createChannelArrayView (dataRead, numChannels, static_cast<uint32_t> (framesAvailable)));
+                // CyAudioCore: each link of a chained stream has its own channel count, and dataRead
+                // has no more pointers than that. A mono link is heard in every channel; otherwise
+                // the channels that a link does not have are silent.
+                auto linkInfo = ov_info (std::addressof (oggfile), bitStream);
+
+                if (linkInfo == nullptr)
+                    return false;
+
+                copyRemappingChannels (viewToFill.getStart (static_cast<uint32_t> (framesAvailable)),
+                                       choc::buffer::createChannelArrayView (dataRead, static_cast<uint32_t> (linkInfo->channels),
+                                                                             static_cast<uint32_t> (framesAvailable)));
 
                 viewToFill = viewToFill.fromFrame (static_cast<uint32_t> (framesAvailable));
             }

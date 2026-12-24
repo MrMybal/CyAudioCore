@@ -370,6 +370,67 @@ void controls(const std::filesystem::path& directory, PluginIsolationOptions iso
     ok(discovery.metadata(ClapPresetLocationKind::plugin, {}, presets));
     require(presets.size() == 1 && presets[0].name == "Warm");
 }
+// A plugin may keep its main thread for as long as it likes: a modal menu, a file dialog.
+// The host's regular pump neither waits for it nor takes it for a dead plugin.
+void busyMainThread(const std::filesystem::path& path, const std::string& id,
+                    PluginIsolationOptions isolation) {
+    isolation.controlTimeoutMs = 150;
+    std::unique_ptr<PluginProvider> provider;
+    ok(createPluginProvider(provider, isolation));
+    Instance value;
+    auto& p = value.p;
+    ok(provider->create(path, id, {}, p));
+    PluginPrepareOptions o;
+    o.maximumFrames = 128;
+    o.maximumEvents = 32;
+    ok(p.activate(o));
+    ok(p.start());
+    Blocks<float> b;
+    const std::array<std::uint8_t, 4> stall{0xf0, 0x7d, 0x46, 0xf7}; // 600 ms.
+    PluginEvent event;
+    event.kind = PluginEventKind::sysex;
+    event.port = 0;
+    event.bytes = stall;
+    ok(b.events.add(event));
+    auto block = b.call(64);
+    std::uint64_t ticket = 0;
+    const auto exchange = [&] {
+        ok(p.submit(block, ticket));
+        ok(eventually([&] { return p.collect(block, ticket); }));
+        require(b.out.block().channel(0)[0] == 1.25f);
+    };
+    exchange();
+    b.events.reset();
+    const auto start = std::chrono::steady_clock::now();
+    auto slowest = std::chrono::steady_clock::duration::zero();
+    while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(800)) {
+        std::uint32_t flags = 0;
+        const auto before = std::chrono::steady_clock::now();
+        ok(p.pumpMainThread(flags));
+        slowest = std::max(slowest, std::chrono::steady_clock::now() - before);
+        exchange();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    require(slowest < std::chrono::milliseconds(100));
+    ok(p.stop()); // Saving needs it.
+    std::vector<std::uint8_t> state;
+    ok(p.saveState(state)); // Free again: explicit requests are served.
+    require(!state.empty());
+#if defined(_WIN32)
+    // WM_QUIT belongs to the application, whichever wait finds it in the queue.
+    for (unsigned i = 0; i < 10; ++i) {
+        PostQuitMessage(int(i));
+        ok(p.saveState(state));
+        std::uint32_t flags = 0;
+        ok(p.pumpMainThread(flags));
+        MSG message{};
+        bool quit = false;
+        while (!quit && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+            quit = message.message == WM_QUIT;
+        require(quit && message.wParam == i);
+    }
+#endif
+}
 } // namespace
 void pluginIsolationRegression(const std::filesystem::path& directory) {
     using namespace cyaudio;
@@ -441,6 +502,7 @@ void pluginIsolationRegression(const std::filesystem::path& directory) {
     }
     exchange<float>(*provider, path, id);
     controls(directory, isolation);
+    busyMainThread(path, id, isolation);
     for (const auto& [format, name] : std::array<std::pair<PluginFormat, const char*>, 3>{
              {{PluginFormat::vst3, "cydsp_vst_fixture.vst3"},
               {PluginFormat::lv2, "cydsp_fixture.lv2"},
@@ -458,6 +520,33 @@ void pluginIsolationRegression(const std::filesystem::path& directory) {
         o.maximumFrames = 128;
         o.maximumEvents = 32;
         ok(instance.p.activate(o));
+        ok(instance.p.start());
+        // Only CLAP can reset in real time. A refusal must not cost the next block.
+        const auto& layout = *instance.p.description();
+        std::vector<AudioBuffer<float>> buffers(layout.inputs.size() + layout.outputs.size());
+        std::vector<AudioBlock<const float>> inputs;
+        std::vector<AudioBlock<float>> outputs;
+        for (std::size_t i = 0; i < buffers.size(); ++i) {
+            const bool input = i < layout.inputs.size();
+            ok(buffers[i].resize(input ? layout.inputs[i].channels
+                                       : layout.outputs[i - inputs.size()].channels,
+                                 128));
+            if (input)
+                inputs.push_back(buffers[i].block());
+            else
+                outputs.push_back(buffers[i].block());
+        }
+        PluginEventBuffer events, reply;
+        ok(events.prepare(32, 1024));
+        ok(reply.prepare(32, 1024));
+        PluginProcess<float> block{inputs, outputs, 64, &events, &reply};
+        for (unsigned i = 0; i < 2; ++i) {
+            std::uint64_t ticket = 0;
+            ok(instance.p.submit(block, ticket));
+            ok(eventually([&] { return instance.p.collect(block, ticket); }));
+            require(instance.p.reset() == Status::unsupported_format);
+        }
+        ok(instance.p.stop());
         ok(instance.p.deactivate());
     }
     {
@@ -481,6 +570,35 @@ void pluginIsolationRegression(const std::filesystem::path& directory) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         ok(value.p.process(block));
         require(b.out.block().channel(0)[0] == 1.25f);
+#if defined(_WIN32)
+        // Editor calls run beside the audio: the block in flight still arrives.
+        struct Parent {
+            HWND h = nullptr;
+            ~Parent() {
+                if (h)
+                    DestroyWindow(h);
+            }
+        } parent;
+        parent.h =
+            CreateWindowExW(0, L"STATIC", L"CyDSP hidden isolation parent", WS_OVERLAPPED, 0, 0,
+                            640, 480, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        require(parent.h != nullptr);
+        PluginEditorSize size;
+        const auto call = [&](auto&& editor) {
+            ok(editor());
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ok(value.p.process(block));
+            require(b.out.block().channel(0)[0] == 1.25f);
+        };
+        call([&] {
+            return value.p.openEditor(
+                {PluginWindowApi::win32, reinterpret_cast<std::uintptr_t>(parent.h), false, 1},
+                size);
+        });
+        size = {250, 150};
+        call([&] { return value.p.resizeEditor(size); });
+        call([&] { return value.p.closeEditor(); });
+#endif
     }
     std::cout
         << "PASS mandatory plugin isolation/discovery/CLAP "

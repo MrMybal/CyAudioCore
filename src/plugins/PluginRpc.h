@@ -352,7 +352,6 @@ enum class Op : std::uint32_t {
     hints,
     preferredApi,
     title,
-    pump,
     presetProviders,
     presetOpen,
     presetMetadata
@@ -462,6 +461,8 @@ struct PluginRemoteAccess {
     static Status audioCommand(PluginWorker&, std::uint32_t) noexcept;
     static Status audioPort(PluginWorker&, bool, std::uint32_t, bool, std::uint32_t) noexcept;
     static ClapProcessStatus processStatus(const PluginWorker&) noexcept;
+    // Appends the notices the worker has published, if any. Never waits.
+    static Status notices(PluginWorker&, std::vector<rpc::Notice>&) noexcept;
     static Status presetProviders(const std::filesystem::path&,
                                   std::vector<ClapPresetProviderInfo>&,
                                   const PluginIsolationOptions&) noexcept;

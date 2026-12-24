@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 3
+sourceRevision: 4
 parent: overview
 previous: audio
 next: midi
@@ -44,6 +44,8 @@ cyaudio::Status preparePlayback(const std::filesystem::path& path,
 Envoyez `TransportAction::play` depuis l’unique producteur de contrôle ; `AudioTransport::process` applique les commandes sur son propriétaire audio. Arrêtez le consommateur avant de fermer la source. Celle-ci vit plus longtemps que le transport. Les lectures courtes indiquent leur nombre exact de frames et complètent la fin par du silence.
 
 `ReadAheadOptions` règle aussi la capacité des pages, les canaux/fréquence de sortie, les cartes temporelles et la politique de stretching. `SourceStretchMode` distingue choix automatique, rééchantillonnage et stretching ; consultez `stretchInfo()` plutôt que supposer le mode ou la latence. Le préremplissage peut attendre et reste hors callback. Suivez les sous-alimentations et choisissez explicitement `UnderrunPolicy` dans le transport.
+
+Avec `TransportAction::setLoop`, le worker lit le début de la boucle avant que le transport n’en atteigne la fin : un fichier tourne donc en boucle sans trou.
 
 ## Enregistrer sans accès fichier dans le callback {#recording}
 

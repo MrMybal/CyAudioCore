@@ -26,23 +26,23 @@ used by these modules.
 | Microsoft Windows MIDI Services native declarations | MIT | Adapted private COM ABI/GUID declarations; no service/driver binary bundled |
 | CHOC | ISC | WAV/FLAC/Ogg/MP3 wrappers and required header closure |
 | FLAC embedded in CHOC (libFLAC 1.3.1, corrected locally) | BSD 3-clause | FLAC decoding and encoding |
-| Ogg/Vorbis embedded in CHOC | BSD 3-clause, plus retained Degener/Bormann notice | Vorbis decoding and encoding |
+| Ogg/Vorbis embedded in CHOC (wrapper corrected locally) | BSD 3-clause, plus retained Degener/Bormann notice | Vorbis decoding and encoding |
 | minimp3 embedded in CHOC | Upstream public-domain dedication | MP3 decoding only |
 | CLAP pinned C interfaces | MIT | Original host, stable extension controls, preset discovery and original ABI fixtures |
 | Current Steinberg VST3 pluginterfaces | MIT | Original processor/controller/editor host adapter and original ABI fixture |
 
 The manifest pins every imported file, including embedded codec headers, by commit,
-URL and SHA-256. One imported header is corrected locally, see below. Optional IPP,
+URL and SHA-256. Two imported headers are corrected locally, see below. Optional IPP,
 Accelerate and PFFFT integrations are not enabled.
 AIFF PCM, MIDI protocol/SMF, effects and new public adapters are original CyAudioCore code.
 Pinned MIT CLAP and VST3 interface headers are imported privately; no GUI framework is imported. RtAudio, nlohmann/json, pugixml and
 rigtorp/SPSCQueue are candidates rather than dependencies: the current modules use
 miniaudio, CHOC JSON internally and an original bounded SPSC queue.
 
-### Local corrections to CHOC's FLAC header
+### Local corrections to CHOC's FLAC and Ogg headers
 
 `third_party/choc/choc/audio/choc_AudioFileFormat_FLAC.h` differs from the pinned CHOC
-revision in four places, marked `CyAudioCore:` in the file. The manifest records both
+revision in six places, marked `CyAudioCore:` in the file. The manifest records both
 hashes: `sha256` for the archived file, `upstreamSha256` for the original.
 
 - The reader kept the wrong block after a seek (CHOC wrapper).
@@ -51,11 +51,19 @@ hashes: `sha256` for the archived file, `upstreamSha256` for the original.
 - An assertion read the last decoded frame before there was one, which stopped Debug builds
   when a first seek started its search inside the last frame of a file (libFLAC).
 - The bounds check that libFLAC 1.3.4 added for CVE-2020-0499 was missing (libFLAC 1.3.1).
+- The reader copied as many channels as the file header announces, even from a frame that
+  holds fewer, and read through invalid pointers (CHOC wrapper).
+- The writer kept a deleted encoder when libFLAC refused the format, for example more than
+  eight channels, and crashed on the first write (CHOC wrapper).
+
+`choc_AudioFileFormat_Ogg.h`, in the same folder, differs in one place: chained streams may
+have different channel counts, and the reader took the count of the first one for all of
+them. A mono stream is now heard in every channel and extra channels are dropped.
 
 Updating CHOC would not have brought them: on 2026-12-22 its main branch still embeds
 libFLAC 1.3.1, and the pinned revision already contains the latest upstream change to this
-header. The licenses, the public API and the other formats are unchanged. When CHOC is
-updated, compare its FLAC header with these points before dropping the corrections;
+FLAC header. The licenses, the public API and the other formats are unchanged. When CHOC is
+updated, compare both headers with these points before dropping the corrections;
 the `io` test suite covers them.
 
 Only CVE-2020-0499 was reviewed and backported. libFLAC 1.3.2 to 1.4.x contain other

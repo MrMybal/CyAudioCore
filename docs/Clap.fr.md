@@ -156,7 +156,7 @@ garde la responsabilité de son propre comportement temps réel.
 ## Worker et plateformes
 
 Les fournisseurs publics et la découverte de presets utilisent obligatoirement un
-worker explicitement configuré. Le protocole version 4 transporte aussi les contrôles
+worker explicitement configuré. Le protocole version 5 transporte aussi les contrôles
 stables de `ClapExtensions` et les notifications applicatives copiées. Les callbacks
 synchrones de menus utilisent un canal inverse borné ; les pointeurs locaux ne
 traversent pas le processus. Un exécuteur de tâches applicatif est refusé ; un

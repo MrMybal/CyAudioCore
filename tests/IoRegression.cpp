@@ -465,6 +465,99 @@ void flacReaderBounds() {
         require(block.block().channel(0)[i] == std::ldexp(double(codes[i]), -23),
                 "FLAC value at the end of the bit buffer");
 }
+// A stream whose format is not the one its header announced must neither write past the
+// reader's cache nor stop the frames before it from being read.
+void changingStreams() {
+    constexpr std::size_t frames = 48000, piece = 4800;
+    const auto tone = [](std::size_t i, std::size_t ch) {
+        return .3 * std::sin(2 * std::numbers::pi * (ch ? 1500 : 1000) * double(i) / 48000);
+    };
+    const auto encode = [&](AudioFileFormat format, std::size_t channels) {
+        AudioFileInfo info;
+        info.sampleRate = 48000;
+        info.channels = channels;
+        info.encoding =
+            format == AudioFileFormat::flac ? AudioEncoding::pcm16 : AudioEncoding::float32;
+        auto out = std::make_shared<std::ostringstream>(std::ios::binary);
+        AudioBuffer<double> block;
+        ok(block.resize(channels, frames));
+        for (std::size_t ch = 0; ch < channels; ++ch)
+            for (std::size_t i = 0; i < frames; ++i)
+                block.block().channel(ch)[i] = tone(i, ch);
+        AudioFileWriter writer;
+        ok(writer.open(out, format, info, {}, frames));
+        ok(writer.write(AudioBlock<const double>(block.block())));
+        ok(writer.close());
+        return out->str();
+    };
+    // STREAMINFO announces two channels, every frame holds one.
+    auto flac = encode(AudioFileFormat::flac, 1);
+    flac[20] = char(flac[20] | 2);
+    AudioFileReader reader;
+    ok(reader.open(flacStream(flac), piece));
+    require(reader.info()->channels == 2, "FLAC announced channels");
+    AudioBuffer<double> block;
+    ok(block.resize(2, piece));
+    for (const std::uint64_t at : {std::uint64_t(0), std::uint64_t(20000), std::uint64_t(0)}) {
+        std::size_t count = 0;
+        require(reader.read(at, block.block(), count) == Status::io_error,
+                "FLAC frame with fewer channels than announced");
+    }
+    // Chained Ogg streams, which the format allows, may differ in channels.
+    const std::array links{encode(AudioFileFormat::oggVorbis, 1),
+                           encode(AudioFileFormat::oggVorbis, 2)};
+    for (const bool stereoFirst : {true, false}) {
+        const std::size_t channels = stereoFirst ? 2 : 1;
+        AudioFileReader chain;
+        ok(chain.open(flacStream(links[stereoFirst] + links[!stereoFirst]), piece));
+        require(chain.info()->channels == channels && chain.info()->frames == 2 * frames,
+                "chained Ogg layout");
+        ok(block.resize(channels, piece));
+        for (std::size_t at = 0; at < 2 * frames; at += piece) {
+            std::size_t count = 0;
+            ok(chain.read(at, block.block(), count));
+            require(count == piece, "chained Ogg count");
+            // The mono stream is heard on both sides; a mono file keeps the left side.
+            for (std::size_t ch = 0; ch < channels; ++ch)
+                for (std::size_t i = 0; i < piece; ++i) {
+                    const auto where = at + i;
+                    const auto expected = tone(where % frames, where < frames ? ch : 0);
+                    if (where % frames > 2000 && where % frames < frames - 2000)
+                        require(std::abs(block.block().channel(ch)[i] - expected) < .03,
+                                "chained Ogg samples");
+                }
+        }
+    }
+}
+// What libFLAC refuses is an error for the caller, and the destination stays as it was.
+void flacRefusals() {
+    const auto path =
+        cyaudio::testSupport::temporaryDirectory() /
+        ("cydsp-flac-refusal-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".flac");
+    struct Cleanup {
+        const std::filesystem::path& path;
+        ~Cleanup() {
+            std::error_code e;
+            std::filesystem::remove(path, e);
+        }
+    } cleanup{path};
+    std::ofstream(path, std::ios::binary) << "kept";
+    for (const auto& [rate, channels] :
+         {std::pair<double, std::size_t>{48000, 9}, std::pair<double, std::size_t>{96096, 2}}) {
+        AudioFileInfo info;
+        info.sampleRate = rate;
+        info.channels = channels;
+        info.encoding = AudioEncoding::pcm16;
+        AudioFileWriter writer;
+        require(writer.open(path, AudioFileFormat::flac, info, {}, 256) ==
+                    Status::unsupported_format,
+                "FLAC layout refused by the encoder");
+        std::ifstream in(path, std::ios::binary);
+        require(std::string(std::istreambuf_iterator<char>(in), {}) == "kept",
+                "refused FLAC leaves the destination untouched");
+    }
+}
 // Accepts a bounded number of bytes, then fails like a full disk. Rewriting bytes that
 // already exist (header finalisation) keeps working, as it does on a real device.
 struct LimitedBuffer : std::stringbuf {
@@ -919,6 +1012,8 @@ void ioRegression() {
     pcmExactness();
     flacSeeking();
     flacReaderBounds();
+    changingStreams();
+    flacRefusals();
     writeFailures();
     qualities();
     atomicPaths();

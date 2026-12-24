@@ -7,10 +7,9 @@
 #include <cstring>
 namespace cyaudio::detail::wire {
 inline constexpr std::uint64_t magic = 0x3150434950534443ull;
-// Version 4 adds prepared sleep policy, wake generations and DSP sleep counters
-// to isolated hosting, reverse UI calls and split-phase audio.
+// Version 5 carries host notices in their own mailbox instead of a control request.
 // Mismatched client/worker binaries refuse to pair.
-inline constexpr std::uint32_t version = 4;
+inline constexpr std::uint32_t version = 5;
 enum class Command : std::uint32_t {
     save = 1,
     load,
@@ -126,6 +125,13 @@ struct Header {
     std::atomic<std::uint32_t> reverseState{0};
     std::uint32_t reverseBytes = 0, reverseStatus = 0;
     std::array<std::uint8_t, 65536> reversePayload{};
+    // Notices for the host's UI callbacks: 0 empty, 1 to be read, 2 while the client copies
+    // them, 3 while the worker's main thread adds some. A side that finds the other one busy
+    // comes back later, it never waits.
+    std::array<std::byte, 128> noticeSeparation{};
+    std::atomic<std::uint32_t> noticeState{0};
+    std::uint32_t noticeBytes = 0;
+    std::array<std::uint8_t, 65536> noticePayload{};
     std::array<std::byte, 128> controlSeparation{};
     std::atomic<std::uint32_t> controlState{0}, controlWake{0};
     std::uint32_t command = 0, controlStatus = 0, controlBytes = 0, windowApi = 0, floating = 0,
@@ -348,6 +354,8 @@ class Wake {
 };
 std::uint32_t processId() noexcept;
 bool parentRunning(std::uint32_t) noexcept;
+// Dispatches pending window messages. WM_QUIT belongs to the application and stays in its
+// queue; inside a worker, a plugin that posts one must not end the worker.
 void pumpNativeMessages() noexcept;
 // Best-effort scheduling raise for the worker's audio thread; never fails.
 void raiseAudioThreadPriority() noexcept;

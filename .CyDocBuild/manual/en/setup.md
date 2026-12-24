@@ -4,7 +4,7 @@ title: Build and link
 description: Install the static libraries and render your first block.
 section: Guides
 order: 1
-revision: 7
+revision: 8
 parent: overview
 previous: overview
 next: quickstart
@@ -21,7 +21,7 @@ The installed Core package requests the exact CyDSP version used to build it. Bo
 
 Optional tracing requires CyInsightLib 0.1.1 or later in a common installation. Enable `CYAUDIOCORE_ENABLE_INSIGHT` and `CYDSP_ENABLE_INSIGHT` when building the archives; the application owns the session and collects outside the audio callback. Both options default to OFF. Rebuild all instrumented modules against the same runtime headers and archives when upgrading.
 
-When upgrading from CyAudioCore 0.1, change the version in your CMake package request to 0.2 and recompile any libraries that implement `AudioSource`. Its virtual interface now includes `skipUnderrun`, which the transport calls when it advances through an underrun.
+When upgrading from CyAudioCore 0.1, change the version in your CMake package request to 0.2 and recompile any libraries that implement `AudioSource`. Its virtual interface now includes `skipUnderrun`, which the transport calls when it advances through an underrun, and `setLoop`, which gives it the loop being played. Both have an empty default.
 
 ## Build from source {#build}
 

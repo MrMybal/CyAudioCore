@@ -4,7 +4,7 @@ title: Troubleshooting
 description: Diagnose package errors, silence, underruns, plugin workers and MIDI disconnects.
 section: Help
 order: 10
-revision: 1
+revision: 2
 previous: lifecycle
 next:
 kind: guide
@@ -40,9 +40,9 @@ Capture its exact `Status`, prepared rate/channel/frame bounds and relevant conn
 
 ## A plugin worker fails to load or misses output {#plugin-worker}
 
-**Check:** `PluginIsolationOptions::workerExecutable` is an absolute path to the matching worker executable. Built-in providers require it. Match architecture, C++ runtime, ABI and protocol version 4. Plugin module paths must identify a real module of the explicitly selected format.
+**Check:** `PluginIsolationOptions::workerExecutable` is an absolute path to the matching worker executable. Built-in providers require it. Match architecture, C++ runtime, ABI and protocol version 5. Plugin module paths must identify a real module of the explicitly selected format.
 
-**Remedy:** build/install the worker with `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON`; inspect scan/activation status, bus layout and prepared mailbox limits on the control owner. In pipelined mode the first block is silent and `process()` uses the fixed activation size. In same-cycle mode use `submit`/`collect`/`discard`, not ordinary `process()`; `would_block` is not permission to wait or spin. Keep pumping main-thread requests and health outside audio.
+**Remedy:** build/install the worker with `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON`; inspect scan/activation status, bus layout and prepared mailbox limits on the control owner. In pipelined mode the first block is silent and `process()` uses the fixed activation size. In same-cycle mode use `submit`/`collect`/`discard`, not ordinary `process()`; `would_block` is not permission to wait or spin. Keep pumping main-thread requests and health outside audio. A plugin that holds its own main thread, for example with a modal menu, keeps playing; explicit state, parameter and editor calls wait for it and terminate the worker after `controlTimeoutMs`.
 
 **Success:** scanning returns descriptors, activation succeeds and output follows the selected scheduling contract. A crash still requires your application's explicit recovery policy. Read [plugin loading](doc:plugins#load) and [worker scheduling](doc:workers).
 

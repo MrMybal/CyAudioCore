@@ -101,7 +101,7 @@ provider and returns unsupported_backend for this standalone worker.
 The protocol checks magic/version, native ABI/word size/record size, dimensions and
 all packet/payload bounds. It contains no cross-process C++ object or payload
 pointers. Client and worker must be built from the same protocol/target ABI
-(protocol version 4). The client keeps a private copy of the negotiated limits and
+(protocol version 5). The client keeps a private copy of the negotiated limits and
 never takes a bound from the shared header again, which the child can write.
 Memory is bounded by maximumChannelsPerDirection/events/payload/state bytes and
 an overall512 MiB limit. Only the child and owned mapping are cleaned up.
@@ -124,9 +124,14 @@ disconnected/timed_out. Relaunch and reload a saved state to recover. poll also
 republishes plugin latency and tail when they change, and restart() serves a
 plugin's restart or port-change request.
 
-Control/state/editor calls require audio idle and may wait up to their timeout.
-A stuck owned child is terminated on control timeout/cleanup. Client control waits
-pump Windows messages so a cross-process child editor can attach/detach correctly.
+saveState, loadState and restart require audio idle and discard a block in flight. Editor
+calls run beside the audio and leave its blocks alone. All of them wait for the child's
+main thread, up to their timeout, and a child that does not answer in time is terminated:
+give controlTimeoutMs more time than a modal dialog can take, or do not call them while one
+is open. poll() and the pumpMainThread() of an isolated instance never wait for that
+thread. The child publishes its notices in a mailbox of its own and the pump collects them.
+Client control waits pump Windows messages so a cross-process child editor can
+attach/detach correctly. A WM_QUIT they find stays in the application's queue.
 No callback may destroy/reenter the worker during a control call. Never call close
 or control RPC from audio.
 

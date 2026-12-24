@@ -4,7 +4,7 @@ title: Dépannage
 description: Diagnostiquer les erreurs de paquets, le silence, les underruns, les workers et les déconnexions MIDI.
 section: Aide
 order: 10
-sourceRevision: 1
+sourceRevision: 2
 previous: lifecycle
 next:
 kind: guide
@@ -40,9 +40,9 @@ Relevez son `Status` exact, les limites de fréquence/canaux/trames préparées 
 
 ## Un worker de plugin ne charge pas ou manque une sortie {#plugin-worker}
 
-**Vérification :** `PluginIsolationOptions::workerExecutable` est un chemin absolu vers l’exécutable worker correspondant. Les fournisseurs intégrés l’exigent. Faites correspondre architecture, runtime C++, ABI et protocole version 4. Les chemins de modules doivent désigner un module réel du format explicitement sélectionné.
+**Vérification :** `PluginIsolationOptions::workerExecutable` est un chemin absolu vers l’exécutable worker correspondant. Les fournisseurs intégrés l’exigent. Faites correspondre architecture, runtime C++, ABI et protocole version 5. Les chemins de modules doivent désigner un module réel du format explicitement sélectionné.
 
-**Correction :** compilez et installez le worker avec `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON` ; examinez le statut du scan/de l’activation, les bus et les capacités de boîte aux lettres sur le propriétaire de contrôle. En mode pipelined, le premier bloc est silencieux et `process()` utilise la taille fixe d’activation. En mode même cycle, utilisez `submit`/`collect`/`discard`, pas `process()` ; `would_block` n’autorise ni attente ni boucle active. Continuez à traiter les demandes du thread principal et la surveillance hors audio.
+**Correction :** compilez et installez le worker avec `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON` ; examinez le statut du scan/de l’activation, les bus et les capacités de boîte aux lettres sur le propriétaire de contrôle. En mode pipelined, le premier bloc est silencieux et `process()` utilise la taille fixe d’activation. En mode même cycle, utilisez `submit`/`collect`/`discard`, pas `process()` ; `would_block` n’autorise ni attente ni boucle active. Continuez à traiter les demandes du thread principal et la surveillance hors audio. Un plugin qui bloque son propre thread principal, par exemple avec un menu modal, continue de jouer ; les appels explicites (état, paramètres, éditeur) l’attendent et arrêtent le worker après `controlTimeoutMs`.
 
 **Réussite :** le scan retourne des descripteurs, l’activation réussit et la sortie suit le contrat d’ordonnancement choisi. Un plantage exige toujours une politique de rétablissement explicite de l’application. Voir [charger un plugin](doc:plugins#load) et [ordonnancer les workers](doc:workers).
 

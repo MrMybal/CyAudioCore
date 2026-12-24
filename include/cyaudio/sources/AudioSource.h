@@ -20,6 +20,10 @@ template <Sample T> class AudioSource {
     // The next position includes any loop wrap and may equal the end of the source.
     // A read-ahead source can schedule work here. No allocation, I/O or waiting.
     virtual void skipUnderrun(std::uint64_t /*nextFrame*/) noexcept {}
+    // Audio consumer notification: from now on, reading continues at first once it has reached
+    // end. Equal values mean no loop. This lets a read-ahead source prepare the wrap; it never
+    // changes what readAt returns for a position. No allocation, I/O or waiting.
+    virtual void setLoop(std::uint64_t /*first*/, std::uint64_t /*end*/) noexcept {}
 };
 template <Sample T> class MemoryAudioSource : public AudioSource<T> {
   public:

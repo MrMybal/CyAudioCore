@@ -407,7 +407,7 @@ template <Sample T> class Server {
                 op == detail::rpc::Op::selectConfiguration || op == detail::rpc::Op::configure ||
                 op == detail::rpc::Op::refresh || op == detail::rpc::Op::load ||
                 op == detail::rpc::Op::loadContext || op == detail::rpc::Op::preset;
-            // Read-only queries and pump must not wake every sleeping instance.
+            // Read-only queries must not wake every sleeping instance.
             using Op = detail::rpc::Op;
             if (op == Op::activate || op == Op::deactivate || rebuild || op == Op::flush ||
                 op == Op::track || op == Op::mapping || op == Op::automation ||
@@ -580,6 +580,7 @@ template <Sample T> class Server {
             const auto token = controlWake.token();
             if (h.controlState.load(std::memory_order_acquire) == 1) {
                 h.controlStatus = std::uint32_t(control());
+                remoteHost.publish();        // Visible to the first pump after the reply.
                 published = plugin.timing(); // describe() published it when it ran.
                 publishTiming(h, published);
                 h.controlState.store(2, std::memory_order_release);
@@ -589,6 +590,7 @@ template <Sample T> class Server {
                 pumped = now;
                 std::uint32_t requests = 0;
                 (void)plugin.pumpMainThread(requests);
+                remoteHost.publish();
                 if (requests)
                     h.requests.fetch_or(requests, std::memory_order_release);
                 // Latency/tail can change while running; publish only on change.

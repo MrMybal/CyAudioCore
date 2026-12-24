@@ -306,6 +306,99 @@ template <Sample T> void synth() {
     require(custom.starts == 1 && custom.stops == 1, "custom voice lifecycle callbacks");
     synth.reset();
 }
+// Behaviour of voices around pedals, resets and repeated keys, for both protocols.
+template <Sample T> void voices() {
+    constexpr std::size_t frames = 128;
+    Synthesizer<T> synth;
+    ok(synth.prepare({48000, frames, 1}, 4));
+    ok(synth.setMpeZones(0, 0));
+    SynthParameters parameters;
+    parameters.gain = 1;
+    parameters.envelope = {0, 0, 1, .01};
+    ok(synth.setParameters(parameters));
+    AudioBuffer<T> out;
+    ok(out.resize(1, frames));
+    MidiBuffer midi;
+    UmpBuffer ump;
+    ok(midi.prepare(8, 64));
+    ok(ump.prepare(8));
+    const auto render = [&] {
+        ok(synth.process(out.block(), &midi, &ump));
+        midi.reset();
+        ump.reset();
+        double peak = 0;
+        for (auto v : out.block().channel(0))
+            peak = std::max(peak, std::abs(double(v)));
+        return peak;
+    };
+    // A MIDI 2 release of 480 frames ends on time whatever the pedal keeps sending.
+    ok(ump.add(0, umpNote(true, 0, 1, 69, 65535)));
+    ok(ump.add(64, umpNote(false, 0, 1, 69, 0)));
+    render();
+    require(synth.activeVoices() == 1, "MIDI 2 voice in release");
+    for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned index : {64u, 121u, 123u})
+            ok(ump.add(index / 2, umpController(0, 1, index, 0)));
+        render();
+    }
+    require(synth.activeVoices() == 0, "a release is not restarted by pedal and mode messages");
+    // Reset All Controllers leaves volume and pan alone and restores expression.
+    for (const bool midi2 : {false, true}) {
+        synth.reset();
+        const auto control = [&](unsigned index, unsigned value) {
+            if (midi2)
+                ok(ump.add(0, umpController(0, 1, index, value * 0x02040810u)));
+            else
+                ok(midi.add(0, midiController(1, index, value).bytes()));
+        };
+        control(7, 32);
+        if (midi2)
+            ok(ump.add(0, umpNote(true, 0, 1, 69, 65535)));
+        else
+            ok(midi.add(0, midiNoteOn(1, 69, 127).bytes()));
+        const auto before = render();
+        control(11, 0);
+        require(render() < 1e-9, "expression silences the channel");
+        control(121, 0);
+        const auto after = render();
+        require(before > 0 && before < .9 && std::abs(after - before) < .01,
+                "Reset All Controllers restores expression and keeps the volume");
+    }
+    // The same key struck again under the pedal takes over with a fade, not a cut.
+    parameters.envelope = {0, 0, 1, 1};
+    synth.reset();
+    ok(synth.setParameters(parameters));
+    ok(midi.add(0, midiController(1, 64, 127).bytes()));
+    ok(midi.add(0, midiNoteOn(1, 69, 127).bytes()));
+    ok(midi.add(10, midiNoteOff(1, 69).bytes()));
+    ok(midi.add(28, midiNoteOn(1, 69, 127).bytes())); // Near the peak of the first cycle.
+    render();
+    const auto samples = out.block().channel(0);
+    require(samples[27] > .9, "first strike near its peak");
+    for (std::size_t i = 1; i < frames; ++i)
+        require(std::abs(double(samples[i]) - samples[i - 1]) < .12, "no click on a repeated key");
+    require(synth.activeVoices() == 1 && !synth.voice(0).releasing && synth.stolenVoices() == 0,
+            "a repeated key reuses its voice");
+    ok(midi.add(0, midiController(1, 120, 0).bytes()));
+    require(render() == 0 && synth.activeVoices() == 0, "All Sound Off still cuts at once");
+    // A sample without a loop frees its voice where it ends, not after the release.
+    std::array<T, 100> shot{};
+    shot.fill(T(.5));
+    const T* channels[]{shot.data()};
+    SampleData<T> sample;
+    ok(sample.prepare({channels, 1, shot.size()}, 48000, 69));
+    synth.reset();
+    ok(synth.setSample(&sample));
+    for (const bool released : {false, true}) {
+        ok(midi.add(0, midiController(1, 64, 0).bytes()));
+        ok(midi.add(0, midiNoteOn(1, 69, 127).bytes()));
+        if (released)
+            ok(midi.add(50, midiNoteOff(1, 69).bytes()));
+        render();
+        require(samples[99] != 0 && samples[100] == 0 && synth.activeVoices() == 0,
+                "one-shot sample frees its voice at its end");
+    }
+}
 template <Sample T> void transport() {
     AudioBuffer<T> data, out;
     ok(data.resize(1, 20));
@@ -532,6 +625,8 @@ void dawRegression() {
     mpe();
     synth<float>();
     synth<double>();
+    voices<float>();
+    voices<double>();
     transport<float>();
     transport<double>();
     for (const auto backend : {CpuBackend::scalar, CpuBackend::automatic}) {

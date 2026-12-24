@@ -6,6 +6,7 @@
 #include <cyaudio/CyAudioCore.h>
 #include <numbers>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <vector>
 void runRealtimeAudit(void (*)(void*) noexcept, void*);
@@ -102,6 +103,25 @@ void midi() {
     ok(decoded.parse(fixture));
     require(decoded.tracks[0][1].data == std::vector<std::uint8_t>({0x90, 61, 0}),
             "SMF running-status fixture");
+    // Chunk types a reader does not know are skipped, before, between and after the tracks.
+    using namespace std::string_view_literals;
+    const auto parse = [&](std::initializer_list<std::string_view> chunks) {
+        std::vector<std::uint8_t> all;
+        for (const auto chunk : chunks)
+            all.insert(all.end(), chunk.begin(), chunk.end());
+        return decoded.parse(all);
+    };
+    constexpr auto header = "MThd\0\0\0\6\0\1\0\2\0\x60"sv, foreign = "XFIH\0\0\0\2\0\0"sv,
+                   first1 = "MTrk\0\0\0\7\0\xc0\5\0\xff\x2f\0"sv,
+                   second2 = "MTrk\0\0\0\4\0\xff\x2f\0"sv;
+    ok(parse({header, foreign, first1, foreign, second2, foreign, foreign}));
+    require(decoded.tracks.size() == 2 && decoded.tracks[0].size() == 2 &&
+                decoded.tracks[1].size() == 1,
+            "SMF foreign chunks");
+    for (const auto tail : {"XFIH\0\0\0\2\0"sv, "XFI"sv, second2})
+        require(parse({header, first1, second2, tail}) == Status::invalid_argument,
+                "SMF broken chunk or extra track after the tracks");
+    require(parse({header, first1, foreign}) == Status::invalid_argument, "SMF missing track");
     SpscQueue<unsigned> queue;
     ok(queue.prepare(127));
     std::atomic<bool> correct{true};
@@ -355,6 +375,41 @@ void mpeZones() {
     require(log.count == 3 && log.change[0] == MpeChange::allSoundOff && !instrument.note(2, 20) &&
                 !instrument.note(3, 64) && !instrument.note(4, 72) && instrument.note(14, 50),
             "manager all-sound-off covers its zone only");
+    // An MPE Configuration Message concerns its own zone: the other one goes on undisturbed.
+    const auto parameter = [&](unsigned channel, unsigned number, unsigned value) {
+        send(midiController(channel, 101, 0));
+        send(midiController(channel, 100, number));
+        send(midiController(channel, 6, value));
+    };
+    instrument.reset();
+    ok(instrument.setZones(3, 2));
+    parameter(2, 0, 24);
+    send(midiPitchBend(2, 16383));
+    send(midiNoteOn(2, 60, 100));
+    send(midiNoteOn(14, 50, 100));
+    log.count = 0;
+    parameter(16, 6, 4);
+    require(instrument.lowerMembers() == 3 && instrument.upperMembers() == 4 &&
+                !instrument.note(14, 50) && instrument.note(2, 60) && log.count == 1 &&
+                log.channel[0] == 14,
+            "zone configuration ends the notes of its own zone only");
+    send(midiPitchBend(2, 16383));
+    send(midiNoteOn(2, 62, 100));
+    require(std::abs(pitch(2, 60) - 24) < 1e-12 && std::abs(pitch(2, 62) - 24) < 1e-12 &&
+                instrument.note(2, 60)->id != instrument.note(2, 62)->id,
+            "the other zone keeps its bend range, notes and unique ids");
+    // Members taken from the lower zone change hands; those it keeps do not.
+    send(midiNoteOn(4, 70, 100));
+    parameter(16, 6, 12);
+    require(instrument.lowerMembers() == 2 && instrument.upperMembers() == 12 &&
+                !instrument.note(4, 70) && instrument.note(2, 60),
+            "a growing zone ends only the notes on the channels it takes");
+    parameter(1, 6, 0);
+    require(!instrument.note(2, 60) && !instrument.note(2, 62) && instrument.upperMembers() == 12,
+            "removing a zone ends its notes");
+    instrument.reset();
+    ok(instrument.setZones(3, 2));
+    send(midiNoteOn(14, 50, 100));
     require(instrument.setZones(2, 0) == Status::transition_in_progress, "upper note still sounds");
     send(midiNoteOff(14, 50));
     ok(instrument.setZones(2, 0));

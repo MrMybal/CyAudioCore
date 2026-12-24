@@ -203,7 +203,9 @@ class IsolatedBackend final : public PluginBackend, public ClapExtensions {
         processing = false;
     }
     Status reset() noexcept override {
-        return PluginRemoteAccess::audioCommand(worker, 3);
+        // Only CLAP has a real-time reset. The worker would refuse the others too, but only
+        // in the next audio reply, which would silence that block.
+        return clap ? PluginRemoteAccess::audioCommand(worker, 3) : Status::unsupported_format;
     }
     Status process(const PluginProcess<float>& p) noexcept override {
         PluginWorkerBlockResult result;
@@ -310,15 +312,15 @@ class IsolatedBackend final : public PluginBackend, public ClapExtensions {
     }
     std::uint32_t pumpMainThread() noexcept override {
         std::uint32_t requests = 0;
+        // The worker pumps the plugin on its own. Nothing here waits for its main thread, which
+        // a plugin's modal menu or dialog can hold for as long as the user keeps it open.
         auto s = worker.poll(requests);
         if (s == Status::ok) {
-            std::uint32_t flags = 0;
             std::vector<Notice> notices;
-            s = call(worker, Op::pump, [](Writer&) {}, [&](Reader& r) { r(flags, notices); });
-            requests |= flags | flushDrops.take();
-            if (s == Status::ok)
-                for (const auto& n : notices)
-                    deliver(n);
+            s = PluginRemoteAccess::notices(worker, notices);
+            requests |= flushDrops.take();
+            for (const auto& n : notices)
+                deliver(n);
             if (requests & pluginEditorResize) {
                 auto size = worker.requestedEditorSize();
                 if (callbacks.resizeEditor && callbacks.resizeEditor(callbacks.context, size))

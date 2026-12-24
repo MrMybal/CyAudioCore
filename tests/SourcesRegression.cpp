@@ -331,8 +331,134 @@ template <Sample T> void sources() {
         reader.close();
     }
 }
+// The read-ahead worker follows the loop of the transport: no gap at the wraps, and the right
+// frames whatever changes while it is ahead.
+template <Sample T> void loops() {
+    Fixture fixture;
+    constexpr std::size_t size = 8192, capacity = 8 * 256;
+    AudioBuffer<T> input, out;
+    ok(input.resize(1, size));
+    ok(out.resize(1, 128));
+    for (std::size_t i = 0; i < size; ++i) // Each frame names its position; none is silent.
+        input.block().channel(0)[i] = static_cast<T>(double(i + 1) / size);
+    AudioFileInfo info;
+    info.sampleRate = 48000;
+    info.channels = 1;
+    info.encoding = AudioEncoding::float64;
+    AudioFileWriter writer;
+    ok(writer.open(fixture.root / "input.wav", AudioFileFormat::wav, info, {}, size));
+    ok(writer.write(AudioBlock<const T>(input.block())));
+    ok(writer.close());
+    ReadAheadSource<T> source;
+    AudioTransport<T> player;
+    const auto samples = out.block().channel(0);
+    struct Audit {
+        AudioTransport<T>& player;
+        AudioBlock<T> out;
+        UnderrunPolicy policy;
+        Status status = Status::not_prepared;
+    };
+    const auto play = [&](std::size_t frames, UnderrunPolicy policy = UnderrunPolicy::hold) {
+        Audit audit{player, out.block(frames), policy};
+        runRealtimeAudit(
+            [](void* p) noexcept {
+                auto& a = *static_cast<Audit*>(p);
+                a.status = a.player.process(a.out, a.policy);
+            },
+            &audit);
+        ok(audit.status);
+    };
+    const auto prepare = [&] {
+        ok(source.prepare(fixture.root / "input.wav", 48000, 256, 8));
+        ok(player.prepare({48000, 128, 1}, source));
+    };
+    TransportPosition position;
+    // Everything the cache holds is played without a miss, across long and tiny loops, and at
+    // the very end of the file.
+    for (const auto& [first, end] : std::initializer_list<std::pair<std::uint64_t, std::uint64_t>>{
+             {1000, 1700}, {1000, 1001}, {5, 8}, {7000, size}, {0, size}, {300, 556}}) {
+        prepare();
+        ok(player.enqueue({TransportAction::setLoop, first, end, true}));
+        play(128);                  // Still paused: only hands the loop to the source.
+        const auto begin = end - 1; // The first wrap comes at once.
+        ok(source.prefill(begin, capacity));
+        ok(player.enqueue({TransportAction::seek, begin}));
+        ok(player.enqueue({TransportAction::play}));
+        std::uint64_t expected = begin;
+        for (std::size_t block = 0; block < capacity / 128; ++block) {
+            play(128);
+            for (const auto v : samples) {
+                require(v == input.block().channel(0)[std::size_t(expected)],
+                        "gapless loop from the read-ahead cache");
+                expected = expected + 1 == end ? first : expected + 1;
+            }
+        }
+        ok(player.position(position));
+        require(position.underruns == 0 && source.underruns() == 0 && position.frame == expected,
+                "loop wraps without an underrun");
+    }
+    // Setting, changing and removing the loop during playback, at random. A mirror of the
+    // transport knows which frame each output sample must be.
+    prepare();
+    std::uint64_t frame = 0, first = 0, end = 0;
+    bool loop = false;
+    std::uint32_t seed = 20261224;
+    const auto random = [&](std::uint64_t below) {
+        seed = seed * 1664525u + 1013904223u;
+        return std::uint64_t(seed >> 8) % below;
+    };
+    std::uint64_t played = 0, kept = 0;
+    ok(source.prefill(0, capacity));
+    for (unsigned turn = 0; turn < 3000; ++turn) {
+        if (random(6) == 0) {
+            loop = random(4) != 0;
+            // Around the position more often than not, short and long, so that the change falls
+            // inside what is already cached.
+            const auto length = 1 + random(random(2) ? 40 : 1500);
+            first = random(3) ? frame - std::min(frame, random(length + 1)) : random(size - 2000);
+            first = std::min<std::uint64_t>(first, size - length);
+            end = first + length;
+            ok(player.enqueue({TransportAction::setLoop, first, end, loop}));
+        }
+        if (random(60) == 0 || (!loop && frame > size - 2000)) {
+            frame = random(size - 2000);
+            ok(player.enqueue({TransportAction::seek, frame}));
+        }
+        ok(player.enqueue({TransportAction::play}));
+        const auto policy = random(2) ? UnderrunPolicy::hold : UnderrunPolicy::silenceAndAdvance;
+        const auto count = std::size_t(1 + random(128));
+        play(count, policy);
+        std::size_t silent = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (loop && (frame >= end || frame < first))
+                frame = first;
+            if (samples[i] != 0) {
+                require(!silent || policy == UnderrunPolicy::silenceAndAdvance,
+                        "hold keeps the frames together");
+                require(samples[i] == input.block().channel(0)[std::size_t(frame)],
+                        "right frame after a loop change");
+                ++played;
+            } else if (++silent && policy == UnderrunPolicy::hold)
+                continue;
+            ++frame;
+            if (loop && frame == end)
+                frame = first;
+        }
+        ok(player.position(position));
+        if (position.frame != frame)
+            throw std::runtime_error("transport position after a loop change");
+        kept += silent == 0;
+        // Not a sleep: it can last 15 ms, and the worker needs far less.
+        const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(300);
+        while ((silent || random(3) == 0) && std::chrono::steady_clock::now() < until)
+            std::this_thread::yield();
+    }
+    require(played > 50000 && kept > 1000, "the source keeps up with the loop changes");
+}
 } // namespace
 void sourcesRegression() {
     sources<float>();
     sources<double>();
+    loops<float>();
+    loops<double>();
 }

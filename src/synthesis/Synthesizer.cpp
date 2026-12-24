@@ -84,11 +84,20 @@ template <Sample T> struct Synthesizer<T>::State {
         v.keyDown = false;
         v.envelope.reset();
     }
+    // Restarting the release of a voice that is already in it would lengthen it each time.
+    void release(Voice& v) noexcept {
+        if (v.info.releasing)
+            return;
+        v.info.releasing = true;
+        v.envelope.noteOff();
+    }
+    // replaced is the voice of the same key, still sounding: it is taken over with the same
+    // fade as a stolen one.
     Voice* start(unsigned group, unsigned channel, unsigned note, double velocity,
                  std::uint64_t id = 0, double pitch = 0, double pressure = 0, double timbre = .5,
-                 double base = -1) noexcept {
-        auto chosen = voices.end();
-        for (auto i = voices.begin(); i != voices.end(); ++i) {
+                 double base = -1, Voice* replaced = nullptr) noexcept {
+        auto chosen = replaced ? voices.begin() + (replaced - voices.data()) : voices.end();
+        for (auto i = voices.begin(); !replaced && i != voices.end(); ++i) {
             if (!i->info.active) {
                 chosen = i;
                 break;
@@ -102,7 +111,8 @@ template <Sample T> struct Synthesizer<T>::State {
         const auto used = static_cast<std::ptrdiff_t>(spec.channels);
         if (v.info.active) {
             stop(v);
-            ++stolen;
+            if (!replaced)
+                ++stolen;
             std::copy_n(v.last.begin(), used, v.stolen.begin());
             v.fade = p.stealFadeFrames;
         } else {
@@ -145,6 +155,8 @@ template <Sample T> struct Synthesizer<T>::State {
     struct MpeContext {
         State* state;
         unsigned group;
+        bool noteOn = false;
+        Voice* replaced = nullptr;
     };
     static void mpeEvent(void* ptr, MpeChange change, const MpeNote& n, std::uint32_t) noexcept {
         auto& context = *static_cast<MpeContext*>(ptr);
@@ -152,19 +164,23 @@ template <Sample T> struct Synthesizer<T>::State {
         if (change == MpeChange::noteOn) {
             s.start(context.group, n.channel, n.note, n.velocity,
                     (std::uint64_t(context.group) << 60) | n.id, n.pitchSemitones, n.pressure,
-                    n.timbre);
+                    n.timbre, -1, context.replaced);
+            context.replaced = nullptr;
             return;
         }
         for (auto& v : s.voices)
             if (v.info.active && v.fromMpe && v.info.group == context.group &&
                 v.info.channel == n.channel && v.info.note == n.note &&
                 (v.info.id & 0x0fffffffffffffffull) == n.id) {
-                if (change == MpeChange::allSoundOff)
-                    s.stop(v);
-                else if (change == MpeChange::noteOff) {
+                if (change == MpeChange::allSoundOff) {
+                    // Within a note-on, the same key was still sounding and restarts next.
+                    if (context.noteOn)
+                        context.replaced = &v;
+                    else
+                        s.stop(v);
+                } else if (change == MpeChange::noteOff) {
                     v.keyDown = false;
-                    v.info.releasing = true;
-                    v.envelope.noteOff();
+                    s.release(v);
                 } else {
                     v.pitch = n.pitchSemitones;
                     v.info.pressure = n.pressure;
@@ -194,13 +210,10 @@ template <Sample T> struct Synthesizer<T>::State {
                 (void)mpe[group].process(
                     m, 0, [](void*, MpeChange, const MpeNote&, std::uint32_t) noexcept {}, nullptr);
                 return;
-            }
-            else if (cc == 121) {
-                channel.volume = channel.expression = 1;
-                channel.pan = 0;
-            }
+            } else if (cc == 121)
+                channel.expression = 1; // RP-015: volume and pan are kept.
         }
-        MpeContext context{this, group};
+        MpeContext context{this, group, m.noteOn()};
         (void)mpe[group].process(m, 0, &mpeEvent, &context);
     }
     Status ump(const UmpPacket& packet) noexcept {
@@ -228,10 +241,8 @@ template <Sample T> struct Synthesizer<T>::State {
                 if (v.info.active && v.info.group == group && v.info.channel == channel &&
                     v.info.note == key && v.keyDown) {
                     v.keyDown = false;
-                    if (!c.sustain) {
-                        v.info.releasing = true;
-                        v.envelope.noteOff();
-                    }
+                    if (!c.sustain)
+                        release(v);
                     break;
                 }
             return Status::ok;
@@ -273,8 +284,8 @@ template <Sample T> struct Synthesizer<T>::State {
             else if (key == 64)
                 c.sustain = value >= 0x80000000u;
             else if (key == 121) {
-                c.volume = c.expression = 1;
-                c.pan = c.bend = 0;
+                c.expression = 1; // RP-015: volume and pan are kept.
+                c.bend = 0;
                 c.sustain = false;
             }
         }
@@ -323,14 +334,10 @@ template <Sample T> struct Synthesizer<T>::State {
                         stop(v);
                     else if (key == 123) {
                         v.keyDown = false;
-                        if (!c.sustain) {
-                            v.info.releasing = true;
-                            v.envelope.noteOff();
-                        }
-                    } else if ((key == 64 || key == 121) && !c.sustain && !v.keyDown) {
-                        v.info.releasing = true;
-                        v.envelope.noteOff();
-                    }
+                        if (!c.sustain)
+                            release(v);
+                    } else if ((key == 64 || key == 121) && !c.sustain && !v.keyDown)
+                        release(v);
                 }
             }
         return Status::ok;
@@ -345,6 +352,7 @@ template <Sample T> struct Synthesizer<T>::State {
                                    count);
                 auto env = envelopes.block(count);
                 const auto& c = channels[v.info.group * 16 + v.info.channel - 1];
+                bool ended = false; // A sample without a loop has nothing left to play.
                 if (renderer.render) {
                     for (std::size_t ch = 0; ch < wave.channels(); ++ch)
                         ops.fill(wave.channel(ch), T{});
@@ -382,10 +390,10 @@ template <Sample T> struct Synthesizer<T>::State {
                     // The first frame past the end releases the key before its envelope value.
                     const auto envelope = env.channel(0);
                     v.envelope.process(envelope.first(inside));
-                    if (inside < count && v.keyDown) {
-                        v.envelope.noteOff();
+                    ended = inside < count;
+                    if (ended && v.keyDown) {
                         v.keyDown = false;
-                        v.info.releasing = true;
+                        release(v);
                     }
                     v.envelope.process(envelope.subspan(inside));
                 }
@@ -433,7 +441,7 @@ template <Sample T> struct Synthesizer<T>::State {
                     }
                 }
                 v.fade -= fadeCount;
-                if (!v.envelope.active())
+                if (!v.envelope.active() || (ended && !v.fade))
                     stop(v);
             }
         return Status::ok;

@@ -34,6 +34,8 @@ template <Sample T> class ReadAheadSource : public AudioSource<T> {
     SourceStretchInfo stretchInfo() const noexcept;
     Status readAt(std::uint64_t, AudioBlock<T>, std::size_t& framesRead) noexcept override;
     void skipUnderrun(std::uint64_t nextFrame) noexcept override;
+    // The worker follows the loop. Cached frames that the new loop still plays are kept.
+    void setLoop(std::uint64_t first, std::uint64_t end) noexcept override;
     // Control thread only, while readAt is idle. Initiates a seek and waits up to timeoutMs.
     Status prefill(std::uint64_t first, std::size_t minimumFrames = 1024,
                    unsigned timeoutMs = 2000) noexcept;

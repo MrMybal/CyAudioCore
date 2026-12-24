@@ -358,6 +358,11 @@ void pumpNativeMessages() noexcept {
 #if defined(_WIN32)
     MSG message{};
     for (unsigned i = 0; i < 256 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++i) {
+        if (message.message == WM_QUIT) {
+            if (!insidePluginWorker)
+                PostQuitMessage(static_cast<int>(message.wParam));
+            break;
+        }
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }

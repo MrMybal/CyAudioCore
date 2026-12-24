@@ -9,6 +9,7 @@ struct MidiParameter {
 class MidiParameterParser {
   public:
     void reset() noexcept;
+    void reset(unsigned channel) noexcept; // 1..16; forgets its parameter selection.
     bool process(MidiMessageView, MidiParameter&) noexcept;
 
   private:
@@ -27,7 +28,9 @@ struct MpeNote {
 };
 enum class MpeChange { noteOn, noteOff, expression, allSoundOff };
 using MpeCallback = void (*)(void*, MpeChange, const MpeNote&, std::uint32_t frame) noexcept;
-// Bounded channel/note state. Owner serializes configuration and process calls.
+// Bounded channel/note state. Owner serializes configuration and process calls. A received MPE
+// Configuration Message ends the notes and resets the controllers of the channels that enter,
+// leave or stay in that zone; the channels the other zone keeps go on undisturbed.
 class MpeInstrument {
   public:
     MpeInstrument() noexcept;
@@ -57,6 +60,7 @@ class MpeInstrument {
     unsigned lower_ = 15, upper_ = 0;
     std::uint64_t serial_ = 0;
     int master(unsigned channel) const noexcept;
+    void resetChannel(unsigned index) noexcept;
     void expression(unsigned channel, std::uint32_t, MpeCallback, void*,
                     bool updateChannelPressure = false) noexcept;
     void release(unsigned channel, bool force, std::uint32_t, MpeCallback, void*) noexcept;

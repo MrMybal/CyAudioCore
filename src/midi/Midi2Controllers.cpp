@@ -51,6 +51,15 @@ void resetControlChanges(Midi2ChannelControllers& c) noexcept {
     c.cc[7] = c.cc[11] = 0xffffffffu;
     c.cc[10] = 0x80000000u;
 }
+// Reset All Controllers, as defined by RP-015: volume, pan, the sound controllers, the effect
+// depths and the channel mode messages keep their value, like the bank held outside this table.
+void resetAllControllers(Midi2ChannelControllers& c) noexcept {
+    const auto previous = c.cc;
+    resetControlChanges(c);
+    for (unsigned i = 0; i < c.cc.size(); ++i)
+        if (i == 7 || i == 10 || (i >= 70 && i <= 79) || (i >= 91 && i <= 95) || i >= 120)
+            c.cc[i] = previous[i];
+}
 } // namespace
 Midi2Controllers::Midi2Controllers() = default;
 Midi2Controllers::~Midi2Controllers() = default;
@@ -114,7 +123,7 @@ Status Midi2Controllers::process(const UmpPacket& received, Callback callback, v
             return Status::ok;
         c.cc[index] = value;
         if (index == 121)
-            resetControlChanges(c);
+            resetAllControllers(c);
     } else if (st >= 2 && st <= 5) {
         const bool reg = st == 2 || st == 4;
         const auto bank = (p.words[0] >> 8) & 127, idx = p.words[0] & 127;

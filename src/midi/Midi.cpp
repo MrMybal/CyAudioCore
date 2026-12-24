@@ -327,9 +327,13 @@ Status MidiFile::parse(std::span<const std::uint8_t> bytes, std::size_t max) noe
         next.division = static_cast<std::uint16_t>(d);
         next.tracks.resize(t);
         std::size_t total = 0;
+        // The format asks readers to skip the chunk types they do not know, wherever they are.
+        constexpr std::uint32_t trackTag = 0x4d54726b;
         for (auto& track : next.tracks) {
-            if (!c.be(4, tag) || tag != 0x4d54726b || !c.be(4, n) || !c.take(n, skip))
-                return Status::invalid_argument;
+            do
+                if (!c.be(4, tag) || !c.be(4, n) || !c.take(n, skip))
+                    return Status::invalid_argument;
+            while (tag != trackTag);
             Cursor r{skip};
             std::uint64_t tick = 0;
             std::uint8_t running = 0;
@@ -385,8 +389,9 @@ Status MidiFile::parse(std::span<const std::uint8_t> bytes, std::size_t max) noe
             if (!end)
                 return Status::invalid_argument;
         }
-        if (c.at != c.data.size())
-            return Status::invalid_argument;
+        while (c.at != c.data.size())
+            if (!c.be(4, tag) || tag == trackTag || !c.be(4, n) || !c.take(n, skip))
+                return Status::invalid_argument;
         *this = std::move(next);
         return Status::ok;
     } catch (const std::bad_alloc&) {

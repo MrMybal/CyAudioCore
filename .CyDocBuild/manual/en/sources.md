@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 3
+revision: 4
 parent: overview
 previous: audio
 next: midi
@@ -44,6 +44,8 @@ cyaudio::Status preparePlayback(const std::filesystem::path& path,
 Enqueue `TransportAction::play` from the single control producer; `AudioTransport::process` applies commands on its audio owner. Stop the consumer before closing the source. The source outlives the transport. Short source reads report their exact frame count and zero-pad their tail.
 
 `ReadAheadOptions` also controls page capacity, output channels/rate, time maps and stretching policy. `SourceStretchMode` distinguishes automatic, resampling and stretching choices; inspect `stretchInfo()` rather than assuming a mode or latency. Prefill can wait and must stay outside the callback. Track underruns and choose the transport's `UnderrunPolicy` deliberately.
+
+With `TransportAction::setLoop`, the worker reads the start of the loop before the transport reaches its end, so a file loops without a gap.
 
 ## Record without callback I/O {#recording}
 

@@ -158,6 +158,33 @@ void RemoteHost::push(Notice n) noexcept {
         header.requests.fetch_or(pluginLogsDropped, std::memory_order_release);
     }
 }
+void RemoteHost::publish() noexcept {
+    auto unread = header.noticeState.load(std::memory_order_acquire);
+    if (notices.empty() || unread > 1 ||
+        !header.noticeState.compare_exchange_strong(unread, 3, std::memory_order_acquire))
+        return;
+    std::size_t taken = 0, used = unread ? header.noticeBytes : 0;
+    bool dropped = false;
+    for (; taken < notices.size(); ++taken) {
+        try {
+            Writer w;
+            w(notices[taken]);
+            if (w.bytes.size() > header.noticePayload.size())
+                throw Invalid{}; // Would never fit.
+            if (w.bytes.size() > header.noticePayload.size() - used)
+                break; // Next time.
+            std::copy(w.bytes.begin(), w.bytes.end(), header.noticePayload.begin() + used);
+            used += w.bytes.size();
+        } catch (...) {
+            dropped = true;
+        }
+    }
+    notices.erase(notices.begin(), notices.begin() + std::ptrdiff_t(taken));
+    if (dropped)
+        header.requests.fetch_or(pluginLogsDropped, std::memory_order_release);
+    header.noticeBytes = std::uint32_t(used);
+    header.noticeState.store(used ? 1 : 0, std::memory_order_release);
+}
 bool RemoteHost::reverse(std::span<const std::uint8_t> request,
                          std::vector<std::uint8_t>& out) noexcept {
     auto& h = header;
@@ -281,16 +308,6 @@ Status dispatchRemote(Reader& r, Writer& w, Op op, PluginInstance& plugin,
             r(state);
             r.done();
             return plugin.loadState(state);
-        }
-        case Op::pump: {
-            r.done();
-            std::uint32_t flags = 0;
-            auto s = plugin.pumpMainThread(flags);
-            if (s != Status::ok)
-                return s;
-            w(flags, host.notices);
-            host.notices.clear();
-            return Status::ok;
         }
         case Op::presetProviders: {
             r.done();

@@ -6,6 +6,10 @@ namespace cyaudio {
 void MidiParameterParser::reset() noexcept {
     channels_.fill(State{});
 }
+void MidiParameterParser::reset(unsigned channel) noexcept {
+    if (channel >= 1 && channel <= 16)
+        channels_[channel - 1] = {};
+}
 bool MidiParameterParser::process(MidiMessageView m, MidiParameter& result) noexcept {
     if (!m.valid() || !m.channel() || (m.bytes()[0] & 0xf0) != 0xb0)
         return false;
@@ -49,17 +53,17 @@ bool MidiParameterParser::process(MidiMessageView m, MidiParameter& result) noex
 MpeInstrument::MpeInstrument() noexcept {
     reset();
 }
+void MpeInstrument::resetChannel(unsigned index) noexcept {
+    notes_[index].fill(MpeNote{});
+    sostenuto_[index].fill(0);
+    active_[index].fill(0);
+    channels_[index] = {};
+    channels_[index].range = master(index + 1) < 0 ? 2 : 48;
+    parameters_.reset(index + 1);
+}
 void MpeInstrument::reset() noexcept {
-    for (auto& ch : notes_)
-        ch.fill(MpeNote{});
-    for (auto& ch : sostenuto_)
-        ch.fill(false);
-    for (auto& ch : active_)
-        ch.fill(0);
-    channels_.fill(Channel{});
     for (unsigned ch = 0; ch < 16; ++ch)
-        channels_[ch].range = master(ch + 1) < 0 ? 2 : 48;
-    parameters_.reset();
+        resetChannel(ch);
     serial_ = 0;
 }
 Status MpeInstrument::setZones(unsigned lower, unsigned upper) noexcept {
@@ -159,8 +163,14 @@ Status MpeInstrument::process(MidiMessageView message, std::uint32_t frame, MpeC
             }
         } else if (parameter.number == 6 && (c == 1 || c == 16)) {
             const auto members = std::min(15u, parameter.value >> 7);
-            for (unsigned i = 0; i < 16; ++i)
-                release(i, true, frame, callback, context);
+            // The manager and the members of this zone, before and after. A channel taken from
+            // the other zone enters this one; those the other zone keeps are left alone.
+            std::array<bool, 16> affected{};
+            const auto mark = [&]() noexcept {
+                for (unsigned i = 0; i < 16; ++i)
+                    affected[i] = affected[i] || i == ch || master(i + 1) == static_cast<int>(ch);
+            };
+            mark();
             if (c == 1) {
                 lower_ = members;
                 if (lower_ && upper_ && lower_ + upper_ > 14)
@@ -170,10 +180,14 @@ Status MpeInstrument::process(MidiMessageView message, std::uint32_t frame, MpeC
                 if (lower_ && upper_ && lower_ + upper_ > 14)
                     lower_ = upper_ >= 14 ? 0 : 14 - upper_;
             }
+            mark();
+            for (unsigned i = 0; i < 16; ++i)
+                if (affected[i]) {
+                    release(i, true, frame, callback, context);
+                    resetChannel(i);
+                }
         }
     }
-    if (parameter.registered && parameter.channel && parameter.number == 6 && (c == 1 || c == 16))
-        reset();
     const auto status = data[0] & 0xf0;
     if (message.noteOn()) {
         auto& n = notes_[ch][message.note()];

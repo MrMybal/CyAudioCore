@@ -275,6 +275,17 @@ void retainedRegisteredParameters() {
                 channel->coarseTuning == -52 && channel->tuningProgram == 12 &&
                 channel->tuningBank == 12 && channel->mpeMembers == 12,
             "CC121 preserves channel RPN settings");
+    // RP-015: what belongs to the sound stays, what the player moves goes back.
+    ok(controllers.process(umpProgram(15, 16, 5, 3, 4)));
+    for (unsigned index : {1u, 7u, 10u, 11u, 64u, 74u, 91u})
+        ok(controllers.process(umpController(15, 16, index, 0x12345678)));
+    ok(controllers.process(umpController(15, 16, 121, 0)));
+    for (unsigned index : {7u, 10u, 74u, 91u})
+        require(channel->cc[index] == 0x12345678, "CC121 keeps volume, pan, sound and effects");
+    require(channel->program == 5 && channel->bankMsb == 3 && channel->bankLsb == 4,
+            "CC121 keeps the program and its bank");
+    require(!channel->cc[1] && !channel->cc[64] && channel->cc[11] == 0xffffffffu,
+            "CC121 resets modulation, pedals and expression");
     ok(controllers.process(umpParameter(true, 15, 16, 0, 0, 1u << 25, true)));
     require(channel->pitchRange == 13, "pitch range increment after eviction and CC121");
     ok(controllers.process(umpParameter(true, 0, 16, 0, 0, 1u << 25, true)));

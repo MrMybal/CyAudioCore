@@ -4,7 +4,7 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 7
+sourceRevision: 8
 parent: overview
 previous: overview
 next: quickstart
@@ -23,7 +23,7 @@ Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le
 
 Le traçage optionnel demande CyInsightLib 0.1.1 ou ultérieur dans une installation commune. Activez `CYAUDIOCORE_ENABLE_INSIGHT` et `CYDSP_ENABLE_INSIGHT` lors de la compilation des archives ; l’application possède la session et collecte hors du callback audio. Les deux options sont désactivées par défaut. Lors d’une mise à jour, recompilez tous les modules instrumentés avec les mêmes en-têtes et archives du runtime.
 
-Pour migrer depuis CyAudioCore 0.1, demandez la version 0.2 du paquet dans CMake et recompilez les bibliothèques qui implémentent `AudioSource`. Son interface virtuelle inclut désormais `skipUnderrun`, que le transport appelle lorsqu’il avance malgré un manque d’échantillons.
+Pour migrer depuis CyAudioCore 0.1, demandez la version 0.2 du paquet dans CMake et recompilez les bibliothèques qui implémentent `AudioSource`. Son interface virtuelle inclut désormais `skipUnderrun`, que le transport appelle lorsqu’il avance malgré un manque d’échantillons, et `setLoop`, qui lui donne la boucle en cours de lecture. Les deux méthodes sont vides par défaut.
 
 ## Compiler les sources {#build}
 

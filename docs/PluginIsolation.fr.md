@@ -57,7 +57,7 @@ Deux possibilités pour fournir le worker :
   les bibliothèques de production restent statiques. Aucun processus n'est lancé
   pendant la configuration, la compilation ou l'installation.
 
-Le worker doit correspondre à l'ABI et au protocole de la bibliothèque (version 4).
+Le worker doit correspondre à l'ABI et au protocole de la bibliothèque (version 5).
 Les anciens workers sont refusés. Cette option n'active ni tests ni mesures et ne
 recherche aucun plugin installé.
 
@@ -100,7 +100,9 @@ uniquement destinées à la validation hors temps réel.
 Les méthodes de contrôle RPC s'exécutent sur le propriétaire UI, avec délai borné.
 Activation, désactivation, changements de disposition et sauvegarde/restauration
 exigent le propriétaire audio au repos. `start/stop/reset` publient des commandes
-non bloquantes, exécutées sur le thread audio du worker. Une erreur de démarrage
+non bloquantes, exécutées sur le thread audio du worker. Seul CLAP propose un reset
+temps réel : pour les autres formats, `reset()` renvoie tout de suite
+`unsupported_format`, sans toucher au bloc suivant. Une erreur de démarrage
 étranger est visible dans le résultat audio ; elle ne lance aucun traitement local.
 Les commandes d'arrêt/démarrage peuvent se regrouper avant leur consommation ;
 le dernier état demandé est conservé. Une demande de reset reste distincte.
@@ -110,7 +112,14 @@ changements de latence, traiter les redimensionnements et livrer les notificatio
 Les requêtes de redémarrage/changement de ports restent explicites : arrêter,
 désactiver, rafraîchir les descriptions et reconstruire le routage avant réactivation.
 Les réponses de contrôle et audio occupent des zones différentes ; un pump normal
-ne consomme ni n'abandonne le ticket audio en vol.
+et les appels d'éditeur ne consomment ni n'abandonnent le ticket audio en vol.
+
+`pumpMainThread()` n'attend jamais le thread principal du worker : il lit une boîte de
+notifications que le worker remplit de son côté. Un plugin qui bloque ce thread (menu
+modal, sélecteur de fichiers) reste donc vivant et continue de produire du son. Les
+appels explicites (état, paramètres, éditeur) attendent toujours ce thread et terminent
+le worker après `controlTimeoutMs` sans réponse : prévoyez un délai suffisant ou évitez
+ces appels tant qu'un dialogue est ouvert.
 
 Les contrôles publics stables de `ClapExtensions` sont transportés par le worker :
 configurations/ports, dispositions spatiales, voix, noms de notes, pages de contrôle,
@@ -167,4 +176,4 @@ La politique automatique, les réveils et les compteurs sont décrits dans le
 Les plugins restent isolés et chargés pendant la veille. Continuez d'appeler
 l'API audio habituelle et de pomper le contrôle : Core évite les calculs et les
 échanges audio inutiles sans supprimer l'éditeur ni la surveillance des plantages.
-Le protocole 4 exige de reconstruire ensemble bibliothèque et worker.
+Le protocole 5 exige de reconstruire ensemble bibliothèque et worker.

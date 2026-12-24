@@ -225,9 +225,12 @@ struct PluginWorker::State {
             return r;
         const auto deadline =
             std::chrono::steady_clock::now() + std::chrono::milliseconds(options.controlTimeoutMs);
+        // These stop or park the plugin's audio, so the mailbox is emptied first. Editor and
+        // remote requests run beside the audio owner and leave its mailbox alone.
+        const bool idle =
+            command == Command::save || command == Command::load || command == Command::restart;
         // Either wait can only expire on a stuck child, which is terminated.
-        while (command != Command::remote &&
-               header->audioState.load(std::memory_order_acquire) == 1) {
+        while (idle && header->audioState.load(std::memory_order_acquire) == 1) {
             if (health() != Status::ok)
                 return Status::disconnected;
             if (std::chrono::steady_clock::now() >= deadline) {
@@ -238,7 +241,7 @@ struct PluginWorker::State {
             pumpNativeMessages();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        if (command != Command::remote) {
+        if (idle) {
             previous = false;
             previousVirtual = pendingVirtual = false;
             pending = 0;
@@ -1118,6 +1121,34 @@ Status detail::PluginRemoteAccess::flushAudio(PluginWorker& w, const PluginEvent
     h.audioState.store(0, std::memory_order_release);
     if (result != Status::ok)
         out.reset();
+    return result;
+}
+Status detail::PluginRemoteAccess::notices(PluginWorker& w,
+                                           std::vector<rpc::Notice>& out) noexcept {
+    if (!w.state_)
+        return Status::not_prepared;
+    auto& h = *w.state_->header;
+    std::uint32_t unread = 1;
+    if (!h.noticeState.compare_exchange_strong(unread, 2, std::memory_order_acquire))
+        return Status::ok;
+    Status result = Status::ok;
+    try {
+        const auto n = h.noticeBytes; // Single fetch; parsed from a private copy.
+        if (n > h.noticePayload.size())
+            throw rpc::Invalid{};
+        const std::vector<std::uint8_t> bytes(h.noticePayload.begin(), h.noticePayload.begin() + n);
+        rpc::Reader reader(bytes);
+        while (reader.at != bytes.size()) {
+            rpc::Notice notice;
+            reader(notice);
+            out.push_back(std::move(notice));
+        }
+    } catch (const std::bad_alloc&) {
+        result = Status::allocation_failed;
+    } catch (...) {
+        result = Status::invalid_argument;
+    }
+    h.noticeState.store(0, std::memory_order_release);
     return result;
 }
 ClapProcessStatus detail::PluginRemoteAccess::processStatus(const PluginWorker& w) noexcept {

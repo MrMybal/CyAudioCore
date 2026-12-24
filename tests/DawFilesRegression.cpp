@@ -1,11 +1,18 @@
+#include "TestPaths.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cyaudio/CyAudioCore.h>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <numbers>
 #include <source_location>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
+#include <vector>
 namespace {
 using namespace cydsp;
 using namespace cyaudio;
@@ -272,10 +279,111 @@ void nativeLossy() {
         std::cout << "PASS platform codec " << extension << " encode/decode/tone/seek\n";
     }
 }
+// Reads backwards again and again in one compressed file, on several threads for two seconds.
+// Media Foundation used to block forever in one of these reads. The caller has a time limit.
+void rewinds(std::filesystem::path path) {
+    constexpr std::size_t frames = 512;
+    constexpr std::array<std::uint64_t, 6> places{0, 9000, 512, 14000, 3000, 0};
+    AudioFileReader first; // Also keeps the system codecs loaded between the other readers.
+    ok(first.open(path, frames));
+    std::array<AudioBuffer<float>, places.size()> expected;
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        AudioFileReader fresh;
+        ok(fresh.open(path, frames));
+        ok(expected[i].resize(2, frames));
+        ok(fresh.read(places[i], expected[i].block(), n));
+    }
+    const auto check = [&](AudioFileReader& reader, AudioBuffer<float>& out) {
+        for (std::size_t i = 0; i < places.size(); ++i) {
+            std::size_t count = 0;
+            ok(reader.read(places[i], out.block(), count));
+            for (std::size_t c = 0; c < 2; ++c)
+                require(count == frames && std::ranges::equal(out.block().channel(c),
+                                                              expected[i].block().channel(c)),
+                        "native backward read");
+        }
+    };
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    std::vector<std::future<void>> workers;
+    for (int i = 0; i < 4; ++i)
+        workers.push_back(std::async(std::launch::async, [&] {
+            AudioBuffer<float> out;
+            ok(out.resize(2, frames));
+            while (std::chrono::steady_clock::now() < until) {
+                AudioFileReader reader;
+                ok(reader.open(path, frames));
+                for (int turn = 0; turn < 4; ++turn)
+                    check(reader, out);
+            }
+        }));
+    for (auto& worker : workers)
+        worker.get();
+    // The reader stays on the file it opened, whatever happens to the path afterwards.
+    AudioBuffer<float> out;
+    ok(out.resize(2, frames));
+    auto moved = path;
+    moved.replace_filename("moved-" + path.filename().string());
+    std::filesystem::rename(path, moved);
+    check(first, out);
+    std::ofstream(path, std::ios::binary) << "another file";
+    std::filesystem::remove(moved);
+    check(first, out);
+}
+void nativeRewinds() {
+    const auto formats = audioFileFormats();
+    for (auto format : {AudioFileFormat::m4a, AudioFileFormat::aac, AudioFileFormat::wma}) {
+        const auto capability = std::find_if(formats.begin(), formats.end(),
+                                             [&](const auto& f) { return f.format == format; });
+        if (capability == formats.end() || !capability->write || !capability->read)
+            continue;
+        const auto extension = format == AudioFileFormat::m4a   ? ".m4a"
+                               : format == AudioFileFormat::aac ? ".aac"
+                                                                : ".wma";
+        const auto path =
+            cyaudio::testSupport::temporaryDirectory() /
+            ("cydsp-rewind-" +
+             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+             extension);
+        struct Cleanup {
+            std::filesystem::path p;
+            ~Cleanup() {
+                std::error_code ec;
+                std::filesystem::remove(p, ec);
+            }
+        } cleanup{path};
+        AudioFileInfo info;
+        info.sampleRate = 48000;
+        info.channels = 2;
+        info.encoding = AudioEncoding::pcm16;
+        AudioFileWriter writer;
+        ok(writer.open(path, format, info, "192", 1024));
+        AudioBuffer<float> block;
+        ok(block.resize(2, 1024));
+        for (std::size_t at = 0; at < 24576; at += 1024) {
+            for (std::size_t i = 0; i < 1024; ++i)
+                for (std::size_t c = 0; c < 2; ++c)
+                    block.block().channel(c)[i] =
+                        float(.3 * std::sin(2 * std::numbers::pi * (300 + double(at) / 20) *
+                                            double(i) / 48000));
+            ok(writer.write(block.block()));
+        }
+        ok(writer.close());
+        // A read that never returns fails the suite instead of blocking it.
+        std::packaged_task<void()> task([path] { rewinds(path); });
+        auto done = task.get_future();
+        std::thread(std::move(task)).detach();
+        require(done.wait_for(std::chrono::seconds(60)) == std::future_status::ready,
+                "native codec read never returns");
+        done.get();
+        std::cout << "PASS platform codec " << extension << " repeated backward reads\n";
+    }
+}
 } // namespace
 void dawFilesRegression() {
     containers();
     mp3Fixture();
     nativeLossy();
+    nativeRewinds();
     std::cout << "PASS DAW AIFC/CAF/markers/loops/MP3 fixture\n";
 }

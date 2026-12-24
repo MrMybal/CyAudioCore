@@ -12,7 +12,7 @@ struct PluginWorkerOptions {
 struct PluginWorkerInfo {
     std::vector<std::uint32_t> inputChannels, outputChannels;
     PluginTiming pluginTiming;
-    std::uint32_t pipelineLatencyFrames = 0, protocolVersion = 4;
+    std::uint32_t pipelineLatencyFrames = 0, protocolVersion = 5;
 };
 struct PluginWorkerBlockResult {
     std::uint64_t submittedSequence = 0, receivedSequence = 0;

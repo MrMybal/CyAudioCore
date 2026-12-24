@@ -4,7 +4,7 @@ title: Héberger des plugins
 description: Charger CLAP et choisir le cycle de vie du plugin.
 section: Plugins
 order: 5
-sourceRevision: 3
+sourceRevision: 4
 previous: midi
 next: clap
 kind: guide
@@ -14,7 +14,7 @@ kind: guide
 
 Les fournisseurs intégrés CLAP, VST3, LV2 et JSFX utilisent toujours des processus séparés. Les scans sont des workers jetables et chaque instance active possède son worker, éditeur inclus. La découverte de presets CLAP est également isolée. Fournissez un chemin absolu d’exécutable ; son absence retourne `invalid_argument`. Aucun échec ne charge un module tiers dans le moteur.
 
-Compilez `cyaudio_plugin_worker` avec `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON`, ou fournissez un helper applicatif lié à `CyAudioCore::Plugins`, qui reconnaît `--cydsp-worker <mapping>` et appelle `runPluginWorker`. Son ABI et son protocole version 4 doivent correspondre à la bibliothèque.
+Compilez `cyaudio_plugin_worker` avec `CYAUDIOCORE_BUILD_PLUGIN_WORKER=ON`, ou fournissez un helper applicatif lié à `CyAudioCore::Plugins`, qui reconnaît `--cydsp-worker <mapping>` et appelle `runPluginWorker`. Son ABI et son protocole version 5 doivent correspondre à la bibliothèque.
 
 Cette fonction de contrôle reçoit des chemins absolus et charge le premier descripteur du module choisi. Un navigateur destiné à l’utilisateur doit plutôt lui permettre de sélectionner le descripteur.
 

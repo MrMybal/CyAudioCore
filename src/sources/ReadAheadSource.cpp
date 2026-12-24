@@ -16,18 +16,35 @@ namespace {
 struct RecorderJob {
     std::size_t index = 0, frames = 0;
 };
+// Playback order of a source: end is followed by first. Equal bounds mean no loop, and a
+// position at or after end is outside the loop and simply goes on.
+struct LoopRange {
+    std::uint64_t first = 0, end = 0;
+    bool operator==(const LoopRange&) const = default;
+    std::uint64_t untilWrap(std::uint64_t frame) const noexcept {
+        return frame < end ? end - frame : std::numeric_limits<std::uint64_t>::max();
+    }
+    std::uint64_t advance(std::uint64_t frame, std::uint64_t count) const noexcept {
+        const auto left = untilWrap(frame);
+        return count < left ? frame + count : first + (count - left) % (end - first);
+    }
+};
 struct CacheRequest {
     std::uint64_t frame = 0;
+    std::uint64_t position = 0; // Of frame in the stream, when only the loop changes.
     std::uint32_t epoch = 0;
+    bool seek = true;
+    LoopRange loop;
 };
 } // namespace
 template <Sample T> struct ReadAheadSource<T>::State {
     struct Page {
         AudioBuffer<T> audio;
-        std::uint64_t first = 0;
+        // start counts the frames played since the last seek; first is the source frame there.
+        std::uint64_t start = 0, first = 0;
+        LoopRange loop;
         std::size_t count = 0;
         std::uint32_t epoch = 0;
-        Status status = Status::ok;
     };
     AudioFileReader reader;
     AudioSourceInfo info;
@@ -93,9 +110,15 @@ template <Sample T> struct ReadAheadSource<T>::State {
     // After a short read the transport can retry at the end of the valid prefix
     // or skip the silent tail. Both positions continue the same worker stream.
     std::uint64_t expected = 0, afterUnderrun = 0;
-    std::uint64_t cacheStart = 0; // First frame whose page has not been returned to the worker.
+    // The same positions in the stream, which unlike source frames never go back in a loop.
+    std::uint64_t expectedAt = 0, afterUnderrunAt = 0;
+    std::uint64_t cacheStart = 0; // Stream position the worker can fill its free pages from.
     std::size_t shortReadFrames = 0;
-    std::uint32_t epoch = 0;
+    LoopRange loop; // Audio consumer's copy; the worker receives it with each request.
+    std::uint32_t epoch = 0, seekEpoch = 0;
+    bool sinceSeek(const Page& page) const noexcept {
+        return static_cast<std::int32_t>(page.epoch - seekEpoch) >= 0;
+    }
     std::atomic<std::uint32_t> misses{0};
     std::size_t held = std::numeric_limits<std::size_t>::max();
     bool requested = false;
@@ -108,8 +131,8 @@ template <Sample T> struct ReadAheadSource<T>::State {
     void releaseHeld() noexcept {
         if (held != std::numeric_limits<std::size_t>::max()) {
             const auto& page = pages[held];
-            if (page.epoch == epoch)
-                cacheStart = page.first + page.count;
+            if (sinceSeek(page))
+                cacheStart = page.start + page.count;
             (void)free.push(held);
             held = std::numeric_limits<std::size_t>::max();
             signal();
@@ -117,13 +140,14 @@ template <Sample T> struct ReadAheadSource<T>::State {
     }
     bool request(std::uint64_t frame) noexcept {
         const auto next = epoch + 1;
-        if (!requests.push({frame, next})) {
+        if (!requests.push({frame, 0, next, true, loop})) {
             requested = false;
             signal();
             return false;
         }
-        epoch = next;
-        expected = afterUnderrun = cacheStart = frame;
+        epoch = seekEpoch = next;
+        expected = afterUnderrun = frame;
+        expectedAt = afterUnderrunAt = cacheStart = 0;
         requested = true;
         releaseHeld();
         for (std::size_t i = 0; i < pageCount && ready.pop(held); ++i) {
@@ -203,10 +227,34 @@ template <Sample T> struct ReadAheadSource<T>::State {
             (void)ops.copy(interpolated.channel(ch), out.channel(ch));
         return Status::ok;
     }
-    Status fill(Page& page, std::uint64_t first) noexcept {
-        page.first = first;
-        page.count = std::size_t(std::min<std::uint64_t>(pageFrames, info.frames - first));
-        auto out = page.audio.block(page.count);
+    // Fills the page in playback order and moves next past it. After an error, the page keeps
+    // the frames read before it.
+    Status fill(Page& page, std::uint64_t& next, const LoopRange& range) noexcept {
+        page.first = next;
+        page.loop = range;
+        page.count = 0;
+        const auto length = range.end - range.first;
+        while (page.count < pageFrames && next < info.frames) {
+            const auto n = std::size_t(std::min<std::uint64_t>(
+                {pageFrames - page.count, info.frames - next, range.untilWrap(next)}));
+            auto out = page.audio.block().subBlock(page.count, n);
+            // A short loop comes back to frames this page already holds.
+            if (length && page.count >= length &&
+                range.advance(page.first, page.count - length) == next) {
+                const auto turn = page.audio.block().subBlock(page.count - std::size_t(length), n);
+                for (std::size_t ch = 0; ch < info.channels; ++ch)
+                    (void)ops.copy(turn.channel(ch), out.channel(ch));
+            } else {
+                const auto r = render(next, out);
+                if (r != Status::ok)
+                    return r;
+            }
+            page.count += n;
+            next = range.advance(next, n);
+        }
+        return Status::ok;
+    }
+    Status render(std::uint64_t first, AudioBlock<T> out) noexcept {
         if (repitch)
             return fillRepitch(first, out);
         if (!stretched)
@@ -283,7 +331,8 @@ template <Sample T> struct ReadAheadSource<T>::State {
     }
     void run() noexcept {
         CacheRequest request;
-        std::uint64_t next = 0;
+        LoopRange range;
+        std::uint64_t next = 0, position = 0; // Source frame and stream position to fill.
         std::uint32_t generation = 0;
         constexpr auto noPage = std::numeric_limits<std::size_t>::max();
         std::size_t index = noPage;
@@ -296,15 +345,28 @@ template <Sample T> struct ReadAheadSource<T>::State {
                 break;
             bool changed = false;
             for (std::size_t i = 0; i < requests.capacity() && requests.pop(request); ++i) {
-                next = request.frame;
+                if (request.seek) {
+                    next = request.frame;
+                    position = 0;
+                    stretchNext = std::numeric_limits<std::uint64_t>::max();
+                    prefetched.store(0, std::memory_order_relaxed);
+                } else {
+                    // The published frames stay good up to the first wrap that only one of the
+                    // two loops makes. Go on from there, or from the end of what is published.
+                    auto kept = position > request.position ? position - request.position : 0;
+                    if (range != request.loop)
+                        kept = std::min({kept, range.untilWrap(request.frame),
+                                         request.loop.untilWrap(request.frame)});
+                    next = request.loop.advance(request.frame, kept);
+                    position = request.position + kept;
+                }
+                range = request.loop;
                 generation = request.epoch;
                 active = true;
                 changed = true;
             }
             if (changed) {
-                stretchNext = std::numeric_limits<std::uint64_t>::max();
                 failure.store(0, std::memory_order_relaxed);
-                prefetched.store(0, std::memory_order_relaxed);
                 ack.store(generation, std::memory_order_release);
             }
             if (!active || next >= info.frames || (index == noPage && !free.pop(index))) {
@@ -313,17 +375,21 @@ template <Sample T> struct ReadAheadSource<T>::State {
             }
             auto& page = pages[index];
             page.epoch = generation;
-            page.status = fill(page, next);
+            page.start = position;
+            auto following = next;
+            const auto status = fill(page, following, range);
             // A seek may arrive while a codec or stretch provider is running.
             // Reuse this slot for the new generation before publishing stale audio.
             if (requests.peek())
                 continue;
-            if (page.status != Status::ok) {
-                page.count = 0;
-                failure.store(static_cast<std::uint32_t>(page.status), std::memory_order_release);
+            if (status != Status::ok) {
+                failure.store(static_cast<std::uint32_t>(status), std::memory_order_release);
                 active = false;
+                if (!page.count)
+                    continue; // The slot serves the next request.
             }
-            next += page.count;
+            next = following;
+            position += page.count;
             if (!ready.push(index)) {
                 failure.store(static_cast<std::uint32_t>(Status::update_queue_full),
                               std::memory_order_release);
@@ -635,6 +701,7 @@ Status ReadAheadSource<T>::readAt(std::uint64_t first, AudioBlock<T> out,
             pad();
             return Status::would_block;
         }
+    const auto start = first == s.expected ? s.expectedAt : s.afterUnderrunAt;
     std::size_t visited = 0;
     while (count < out.frames() && first + count < s.info.frames && visited <= s.pageCount) {
         if (s.held == std::numeric_limits<std::size_t>::max()) {
@@ -643,19 +710,23 @@ Status ReadAheadSource<T>::readAt(std::uint64_t first, AudioBlock<T> out,
             ++visited;
         }
         auto& page = s.pages[s.held];
-        const auto position = first + count;
-        if (page.epoch != s.epoch || position >= page.first + page.count) {
+        const auto position = first + count, at = start + count;
+        if (!s.sinceSeek(page) || at >= page.start + page.count) {
             s.releaseHeld();
             continue;
         }
-        if (page.status != Status::ok) {
-            pad();
-            return page.status;
-        }
-        if (position < page.first)
+        const bool early = at < page.start;
+        if (early && page.epoch == s.epoch)
             break;
-        const auto offset = static_cast<std::size_t>(position - page.first),
-                   n = std::min(out.frames() - count, page.count - offset);
+        // Pages read for an earlier loop are dropped from the point where the loops differ.
+        const auto offset = early ? 0 : static_cast<std::size_t>(at - page.start);
+        if (early || page.loop.advance(page.first, offset) != position) {
+            s.releaseHeld();
+            s.cacheStart = at;
+            continue;
+        }
+        const auto n = static_cast<std::size_t>(std::min<std::uint64_t>(
+            {out.frames() - count, page.count - offset, page.loop.untilWrap(position)}));
         for (std::size_t ch = 0; ch < out.channels(); ++ch)
             (void)s.ops.copy(page.audio.block().channel(ch).subspan(offset, n),
                              out.channel(ch).subspan(count, n));
@@ -663,16 +734,19 @@ Status ReadAheadSource<T>::readAt(std::uint64_t first, AudioBlock<T> out,
         if (offset + n == page.count)
             s.releaseHeld();
     }
-    s.expected = s.afterUnderrun = first + count;
+    s.expected = s.afterUnderrun = s.loop.advance(first, count);
+    s.expectedAt = s.afterUnderrunAt = start + count;
     if (count == out.frames())
         return Status::ok;
     pad();
-    if (s.expected >= s.info.frames)
+    if (first + count >= s.info.frames)
         return Status::end_of_stream;
     const auto error = s.failure.load(std::memory_order_acquire);
     if (error && s.ack.load(std::memory_order_acquire) == s.epoch)
         return static_cast<Status>(error);
-    s.afterUnderrun = first + std::min<std::uint64_t>(out.frames(), s.info.frames - first);
+    const auto skipped = std::min<std::uint64_t>(out.frames(), s.info.frames - first);
+    s.afterUnderrun = s.loop.advance(first, skipped);
+    s.afterUnderrunAt = start + skipped;
     s.shortReadFrames = out.frames();
     ++s.misses;
     return Status::would_block;
@@ -687,11 +761,34 @@ void ReadAheadSource<T>::skipUnderrun(std::uint64_t nextFrame) noexcept {
     // Keep enough room for another callback of the current size. If obsolete
     // pages would fill those slots, the worker can stay a partial block behind.
     const auto capacity = s.pageFrames * s.pageCount;
-    const auto wanted =
-        std::min<std::uint64_t>({capacity, s.shortReadFrames, s.info.frames - nextFrame});
-    if (!s.requested || nextFrame != s.afterUnderrun || nextFrame < s.cacheStart ||
-        nextFrame - s.cacheStart > capacity - wanted)
+    const auto left = nextFrame < s.loop.end ? capacity : s.info.frames - nextFrame;
+    const auto wanted = std::min<std::uint64_t>({capacity, s.shortReadFrames, left});
+    if (!s.requested || nextFrame != s.afterUnderrun || s.afterUnderrunAt < s.cacheStart ||
+        s.afterUnderrunAt - s.cacheStart > capacity - wanted) {
         (void)s.request(nextFrame);
+        return;
+    }
+    s.expected = nextFrame;
+    s.expectedAt = s.afterUnderrunAt;
+}
+template <Sample T>
+void ReadAheadSource<T>::setLoop(std::uint64_t first, std::uint64_t end) noexcept {
+    if (!state_)
+        return;
+    auto& s = *state_;
+    const auto next = first < end && end <= s.info.frames ? LoopRange{first, end} : LoopRange{};
+    if (next == s.loop)
+        return;
+    s.loop = next;
+    if (!s.requested)
+        return; // The next request carries it.
+    s.afterUnderrun = s.expected;
+    s.afterUnderrunAt = s.expectedAt;
+    if (s.requests.push({s.expected, s.expectedAt, s.epoch + 1, false, next}))
+        ++s.epoch;
+    else
+        s.requested = false; // Too many changes at once: the next read seeks.
+    s.signal();
 }
 template <Sample T>
 Status ReadAheadSource<T>::prefill(std::uint64_t first, std::size_t minimum,
@@ -706,7 +803,8 @@ Status ReadAheadSource<T>::prefill(std::uint64_t first, std::size_t minimum,
         return Status::end_of_stream;
     if (!s.request(first))
         return Status::update_queue_full;
-    const auto wanted = std::min<std::uint64_t>(minimum, s.info.frames - first);
+    const auto wanted =
+        first < s.loop.end ? minimum : std::min<std::uint64_t>(minimum, s.info.frames - first);
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout);
     do {
         // An old in-flight read can publish after request() drained ready.
