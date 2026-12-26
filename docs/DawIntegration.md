@@ -2,9 +2,9 @@
 
 # DAW integration contracts
 
-Work is confined to CyDSP. The owner will perform integration in their DAW.
-Public types are original CyDSP interfaces; no JUCE implementation/API compatibility
-layer or existing DAW source is used.
+The application owns the audio scheduler, transport commands and plugin UI.
+CyAudioCore supplies audio services through `cyaudio` and uses the public CyDSP
+types for buffers and processing. See the [module index](Modules.md) for link targets.
 
 ## DSP and preparation
 
@@ -85,11 +85,15 @@ implementation is empty. `ReadAheadSource` keeps usable pages and repositions it
 worker when the cache window cannot cover the next block. Rebuild applications and
 precompiled source implementations against the updated `AudioSource` virtual interface.
 
-The transport also passes its loop to `AudioSource::setLoop` on the audio thread, when the
-command applies; the default implementation is empty. The `ReadAheadSource` worker then
-continues at the start of the loop once it has read the end, so a wrap needs no seek and
-causes no underrun. A loop shorter than a page is repeated inside it. When the loop changes
-during playback, the cached frames that the new loop still plays are kept. A change made
+The transport calls `AudioSource::setLoop(first, end)` on its first processing block
+and when it applies a loop command. The interval is `[first, end)`. Equal bounds
+disable looping. The default is a no-op. Custom sources can use the notification
+to prepare future reads without changing the meaning of `readAt`. Both notifications
+run on the audio thread and must avoid allocation, deallocation, blocking and I/O.
+
+The `ReadAheadSource` worker continues at the loop start as soon as it has read
+the end. A loop shorter than a page repeats inside that page. Changing the loop
+preserves cached frames that still belong to the playback sequence. A change made
 less than one worker read before the loop end can still miss that first wrap.
 
 WaveformPeakCache stores per-channel min/max/RMS at power-of-two bucket scales.
@@ -160,6 +164,18 @@ volume/expression/pan/sustain, channel and per-note pitch/pressure/timbre, tunin
 controller reset and per-note detach/reset. Per-note registered pitch never
 overrides a Note On Pitch79 attribute. Tuning program/bank selects an identifier;
 applications provide actual tuning tables and sound/program banks.
+
+Reset All Controllers (CC 121) restores full expression in the synthesizer while
+preserving volume and pan. `Midi2Controllers` also retains the bank, sound
+controllers (70–79), effect depths (91–95) and channel mode values. If a session
+needs a particular mix, send its volume and pan explicitly after the reset.
+
+An MPE Configuration Message on channel 1 or 16 affects the manager and the union
+of its old and new member channels. `MpeInstrument` ends their notes and clears
+their controller and parameter selections. Channels kept by the other zone retain
+their notes and expression. For standalone RPN/NRPN parsing, use
+`MidiParameterParser::reset(channel)` with a channel from 1 to 16 to forget just
+that selection. The overload without arguments resets all channels.
 
 CiProfileDispatcher binds explicit profile IDs to application-owned noexcept
 handlers. CI/control calls notify; the audio consumer calls applyPending at a

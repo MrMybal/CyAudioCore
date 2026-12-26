@@ -4,7 +4,7 @@ title: Ordonnancer les workers de plugins
 description: Choisir le pipeline ou la soumission non bloquante dans le même cycle.
 section: Plugins
 order: 6
-sourceRevision: 3
+sourceRevision: 4
 parent: plugins
 previous: clap
 next: lifecycle
@@ -43,7 +43,11 @@ Ces appels n’attendent jamais. N’ajoutez ni boucle active ni sommeil autour 
 
 ## Contrôle et échec {#control}
 
-Exécutez activation, RPC d’état, opérations d’éditeur et contrôles de santé hors callback. Les appels de contrôle en lecture ne consomment pas de ticket audio. Arrêtez les accès audio avant de changer les dispositions ou détruire/remplacer l’instance. Lors d’un blocage ou crash, choisissez explicitement la politique silence/contournement/rétablissement du moteur. Voir les [contrats de cycle de vie](doc:lifecycle).
+Appelez régulièrement `pumpMainThread` sur le thread de l’interface. Cette méthode collecte les notifications sans attendre le thread principal du worker. L’ouverture d’un menu modal laisse donc le traitement audio se poursuivre. Les appels explicites à l’éditeur, aux paramètres et à l’état peuvent attendre ce thread. Si l’utilisateur risque de mettre plus de `controlTimeoutMs` à répondre, différez ces appels jusqu’à la fermeture du dialogue. Un dépassement du délai arrête le worker.
+
+Les appels à l’éditeur préservent le bloc audio en cours. Avant d’appeler `PluginWorker::saveState`, `loadState` ou `restart`, récupérez les résultats à conserver puis arrêtez les accès audio. Ces opérations écartent les blocs en attente. Gardez les appels de contrôle hors du callback audio et arrêtez les accès audio avant de modifier la configuration des bus, de remplacer une instance ou de la détruire.
+
+Parmi les formats isolés intégrés, seul CLAP propose une réinitialisation en temps réel. Pour VST3, LV2 et JSFX, `PluginInstance::reset()` renvoie immédiatement `Status::unsupported_format` et préserve le bloc suivant. Si un worker se bloque ou se déconnecte, suivez la [procédure de reprise](doc:plugins#state) et les [règles de durée de vie](doc:lifecycle).
 
 ## Veille automatique {#sleep}
 

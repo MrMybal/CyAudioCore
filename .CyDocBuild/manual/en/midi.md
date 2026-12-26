@@ -4,7 +4,7 @@ title: MIDI and instruments
 description: Collect timestamped events and manage connection generations.
 section: Guides
 order: 4
-revision: 2
+revision: 3
 parent: overview
 previous: sources
 next: plugins
@@ -34,4 +34,16 @@ Direct `MidiOutput::send` can block, especially for SysEx, and belongs on a work
 
 Prepare `Synthesizer<float>` or `Synthesizer<double>` with sample rate, maximum block size, channel count and voice capacity. Provide MIDI/UMP events at their frame offsets. Configure oscillator, wavetable, sample or custom rendering resources before use and keep borrowed tables/sample data alive. CyDSP handles the numerical generators, envelopes and sample rendering; Core orchestrates voices and MIDI behavior.
 
+For MIDI 1 and MPE, pressing the same key again while it sounds reuses the voice with the fade set by `SynthParameters::stealFadeFrames` (32 frames by default). A sample without a loop frees its voice once playback and any remaining fade finish. For MIDI 2, repeated pedal releases or All Notes Off messages do not restart an envelope’s release phase.
+
 Use [public module targets](doc:api#modules) and respect [prepared audio lifetimes](doc:lifecycle#owners).
+
+## Reset controllers and reconfigure MPE {#controllers}
+
+Reset All Controllers (CC 121) restores full expression in the synthesizer while preserving volume and pan. To change either, send CC 7 or CC 10 explicitly. `Midi2Controllers` also retains the bank, sound controllers (CC 70–79) and effect depths (CC 91–95).
+
+An MPE Configuration Message on channel 1 or 16 ends notes and resets controllers on the manager channel and all channels that enter, leave or stay in its zone. Channels retained by the other zone keep playing. When changing a split during a performance, check which channels will move before sending the message.
+
+## Import a MIDI file {#files}
+
+`MidiFile::parse` skips unknown chunks before, between and after the declared tracks. It returns `Status::invalid_argument` for a truncated chunk or an extra `MTrk` beyond the declared track count.

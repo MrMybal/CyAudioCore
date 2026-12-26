@@ -4,7 +4,7 @@ title: MIDI et instruments
 description: Collecter les événements horodatés et gérer les générations de connexion.
 section: Guides
 order: 4
-sourceRevision: 2
+sourceRevision: 3
 parent: overview
 previous: sources
 next: plugins
@@ -34,4 +34,16 @@ Utilisez `MidiInput`/`MidiOutput` pour les ports MIDI 1 bas niveau, ou `MidiConn
 
 Préparez `Synthesizer<float>` ou `Synthesizer<double>` avec fréquence, taille maximale de bloc, canaux et nombre de voix. Fournissez les événements MIDI/UMP à leur offset de frame. Configurez les ressources d’oscillateur, wavetable, échantillon ou rendu personnalisé avant utilisation et gardez les tables/données d’échantillon empruntées en vie. CyDSP traite générateurs, enveloppes et rendu numérique ; Core orchestre les voix et le comportement MIDI.
 
+En MIDI 1 et en MPE, si vous rejouez une touche qui sonne encore, le synthétiseur réutilise la voix avec le fondu défini par `SynthParameters::stealFadeFrames` (32 trames par défaut). Un échantillon sans boucle libère sa voix à la fin de la lecture et du fondu éventuel. En MIDI 2, les messages répétés de relâchement de pédale ou de type All Notes Off ne relancent pas la phase de relâchement de l’enveloppe.
+
 Utilisez les [cibles publiques des modules](doc:api#modules) et respectez les [durées de vie de l’audio préparé](doc:lifecycle#owners).
+
+## Réinitialiser les contrôleurs et reconfigurer le MPE {#controllers}
+
+Reset All Controllers (CC 121) rétablit l’expression maximale du synthétiseur et conserve le volume et le panoramique. Pour les modifier, envoyez explicitement CC 7 ou CC 10. `Midi2Controllers` conserve aussi la banque, les contrôleurs de son (CC 70 à 79) et les profondeurs d’effet (CC 91 à 95).
+
+Un message de configuration MPE sur le canal 1 ou 16 arrête les notes et réinitialise les contrôleurs du canal maître et des canaux qui entrent dans sa zone, la quittent ou y restent. Les canaux que conserve l’autre zone continuent de jouer. Avant de modifier la répartition des zones en concert, vérifiez quels canaux vont changer de zone.
+
+## Importer un fichier MIDI {#files}
+
+`MidiFile::parse` ignore les blocs inconnus avant, entre et après les pistes déclarées. La méthode renvoie `Status::invalid_argument` si un bloc est tronqué ou si le fichier contient un bloc `MTrk` de plus que le nombre de pistes annoncé.

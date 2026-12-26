@@ -4,7 +4,7 @@ title: Schedule plugin workers
 description: Choose pipeline latency or nonblocking same-cycle submission.
 section: Plugins
 order: 6
-revision: 3
+revision: 4
 parent: plugins
 previous: clap
 next: lifecycle
@@ -43,7 +43,11 @@ These calls never wait. Do not spin or sleep around `collect` in a device callba
 
 ## Control and failure {#control}
 
-Run activation, state RPC, editor operations and health checks outside the callback. Read-only control calls do not consume an audio ticket. Stop audio access before changing layouts or destroying/replacing the instance. On a stall or crash, choose the engine's silence/bypass/recovery policy explicitly. See [lifecycle contracts](doc:lifecycle).
+Call `pumpMainThread` regularly on the UI thread. It collects notifications without waiting for the worker’s main thread, so opening a modal menu does not interrupt the audio pipeline. Explicit editor, parameter and state calls can wait for that thread. Defer them while a dialog is open if the user may take longer than `controlTimeoutMs` to respond. A timeout terminates the worker.
+
+Editor calls preserve the audio block in flight. Before calling `PluginWorker::saveState`, `loadState` or `restart`, collect any result you need and stop audio access. These operations discard pending audio. Keep control calls outside the audio callback and stop audio access before changing layouts or replacing or destroying an instance.
+
+Of the built-in isolated formats, only CLAP supports a real-time reset. For VST3, LV2 and JSFX, `PluginInstance::reset()` returns `Status::unsupported_format` immediately and leaves the next block alone. For a stalled or disconnected worker, follow the [recovery steps](doc:plugins#state) and [lifetime rules](doc:lifecycle).
 
 ## Automatic sleep {#sleep}
 

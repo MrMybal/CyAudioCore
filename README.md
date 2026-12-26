@@ -20,9 +20,9 @@ A C++20 audio library for developers building audio engines, workstations and mu
 
 > **IN DEVELOPMENT · 0.2.1**
 >
-> This source update fixes FLAC seeking and end-of-stream handling. See the [version notes](VERSION.md) for the decoder bounds check and known limitations.
+> This update fixes FLAC seeking, gaps at loop boundaries and clicks on repeated notes. Isolated plugins keep processing audio while a modal menu is open. The [version notes](VERSION.md) cover the FLAC security fix, MIDI changes and known limitations.
 >
-> **Already using CyDSP 0.4.7?** Rebuild CyDSP, CyAudioCore, your application and plugin workers together. The corrected library has the same version number but changes the memory layout of `Adsr` and `Fir`.
+> **Upgrading an existing build?** Rebuild CyDSP, CyAudioCore, custom audio sources, your application and plugin workers together. The new `AudioSource::setLoop` method changes the binary interface and workers now use protocol 5. Follow the [upgrade steps](https://mrmybal.github.io/CyAudioCore/#/en/setup/upgrade) even if the package versions match.
 
 ## About CyAudioCore
 
@@ -85,7 +85,7 @@ Configuration never downloads dependencies. Production libraries are static; tes
 | `CYAUDIOCORE_BUILD_INSIGHT_EXAMPLE` | OFF | Builds the explicit device-free capture example; requires insight ON |
 | `CYAUDIOCORE_BUILD_FILES`, `CYAUDIOCORE_BUILD_DEVICES`, `CYAUDIOCORE_BUILD_SOURCES`, `CYAUDIOCORE_BUILD_PLUGINS` | ON | Enables the corresponding modules |
 
-Built-in plugin providers require an absolute worker path in `PluginIsolationOptions`. The worker must match the library ABI and protocol. The application manages audio deadlines; a separate process isolates crashes without guaranteeing third-party execution time.
+Set `PluginIsolationOptions::workerExecutable` to the absolute path of the newly built `cyaudio_plugin_worker`. Built-in plugin providers require a worker with the same ABI and protocol as the library. Your application manages audio deadlines. A separate process isolates crashes without guaranteeing third-party execution time.
 
 See [miniaudio/PortAudio selection and backend dependencies](https://mrmybal.github.io/CyAudioCore/#/en/audio/providers), [CLAP contracts](https://mrmybal.github.io/CyAudioCore/#/en/clap) and [worker configuration](https://mrmybal.github.io/CyAudioCore/#/en/workers).
 

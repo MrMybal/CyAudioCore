@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 4
+revision: 5
 parent: overview
 previous: audio
 next: midi
@@ -18,6 +18,12 @@ kind: guide
 WAV/AIFF/AIFC/CAF integer PCM uses normalized sample conventions. Integer exports round and clip to the destination range. Empty metadata remains empty; path writes commit a completed temporary file on close. Check `write`, `flush` and `close` failures, including final replacement errors.
 
 For FLAC, `AudioFileReader::read(first, block, count)` starts at the requested frame, even inside the last compressed block. If the request extends past the end, the reader returns `Status::end_of_stream`, sets `count` to the number of frames read and fills the remainder with silence. If a truncated file is missing frames within its declared length, the read returns `Status::io_error`. You can still read an earlier intact part of the file.
+
+A FLAC frame with fewer channels than the header declares also returns `Status::io_error`. If the FLAC encoder rejects the channel count or sample rate, opening the writer returns `Status::unsupported_format` and leaves the destination intact.
+
+For chained Ogg Vorbis files, size the output block for the first stream. A later mono stream plays on both stereo channels. If the first stream is mono, a later stereo stream contributes its left channel.
+
+On Windows, the Media Foundation reader decodes from the beginning of the open file for backward reads of AAC, M4A and WMA. For frequent seeks during editing, use a PCM proxy to avoid repeated decoding.
 
 ## Prepare file playback {#playback}
 
@@ -45,7 +51,13 @@ Enqueue `TransportAction::play` from the single control producer; `AudioTranspor
 
 `ReadAheadOptions` also controls page capacity, output channels/rate, time maps and stretching policy. `SourceStretchMode` distinguishes automatic, resampling and stretching choices; inspect `stretchInfo()` rather than assuming a mode or latency. Prefill can wait and must stay outside the callback. Track underruns and choose the transport's `UnderrunPolicy` deliberately.
 
-With `TransportAction::setLoop`, the worker reads the start of the loop before the transport reaches its end, so a file loops without a gap.
+## Loop a file {#loops}
+
+On the control thread, call `transport.enqueue({cyaudio::TransportAction::setLoop, first, end, true})` before queuing playback. Use source frames with `first < end` and `end <= source.info().frames`. The loop includes `first` and excludes `end`. Check the return status of each command. To disable looping, enqueue `{cyaudio::TransportAction::setLoop, 0, 0, false}`.
+
+At the next block boundary, the transport calls `AudioSource::setLoop(first, end)`. Equal bounds tell a custom source to stop looping. Treat this as a hint for future reads. Keep `readAt` positional and avoid allocation, I/O and waits in the notification.
+
+`ReadAheadSource` prepares the start of the loop while reading its end. If you change the loop just before it wraps, the worker may miss the first wrap. Set the bounds early and monitor [underruns](doc:troubleshooting#underruns).
 
 ## Record without callback I/O {#recording}
 

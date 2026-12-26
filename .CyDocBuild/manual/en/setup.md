@@ -4,7 +4,7 @@ title: Build and link
 description: Install the static libraries and render your first block.
 section: Guides
 order: 1
-revision: 8
+revision: 9
 parent: overview
 previous: overview
 next: quickstart
@@ -17,11 +17,17 @@ After installation, follow [First audio block](doc:quickstart) to compile and ru
 
 Use CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). Obtain CyDSP separately. The reference build uses [CyDSP 0.4.7 at `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
 
-The installed Core package requests the exact CyDSP version used to build it. Both the original and corrected 0.4.7 satisfy that check, even though the memory layouts of `Adsr` and `Fir` changed. When upgrading, rebuild CyDSP, Core, the application and plugin workers with matching headers, static archives, C++ runtime and target architecture.
+The installed Core package requests the exact CyDSP version used to build it. Keep headers, static archives, C++ runtime and target architecture consistent across your application.
 
 Optional tracing requires CyInsightLib 0.1.1 or later in a common installation. Enable `CYAUDIOCORE_ENABLE_INSIGHT` and `CYDSP_ENABLE_INSIGHT` when building the archives; the application owns the session and collects outside the audio callback. Both options default to OFF. Rebuild all instrumented modules against the same runtime headers and archives when upgrading.
 
-When upgrading from CyAudioCore 0.1, change the version in your CMake package request to 0.2 and recompile any libraries that implement `AudioSource`. Its virtual interface now includes `skipUnderrun`, which the transport calls when it advances through an underrun, and `setLoop`, which gives it the loop being played. Both have an empty default.
+## Upgrade an existing build {#upgrade}
+
+Even if CMake already finds CyAudioCore 0.2.1 and CyDSP 0.4.7, rebuild the following components together. If you are coming from CyAudioCore 0.1, first change your CMake package request to 0.2.
+
+1. Rebuild CyDSP from the [reference revision](doc:setup#requirements). The original and corrected 0.4.7 share a version number, but the memory layouts of `Adsr` and `Fir` differ.
+2. Rebuild Core, all libraries that implement `AudioSource` and the application. Adding the virtual [setLoop](doc:sources#loops) method changes the binary interface. Both `setLoop` and `skipUnderrun` have empty defaults, so sources that need neither notification can keep their existing code.
+3. If you host plugins, rebuild and replace the [worker executable](doc:plugins#load). Check that `PluginIsolationOptions::workerExecutable` points to the new binary. A worker built for protocol 4 cannot serve a host using protocol 5.
 
 ## Build from source {#build}
 

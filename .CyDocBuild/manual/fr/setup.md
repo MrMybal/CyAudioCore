@@ -4,7 +4,7 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 8
+sourceRevision: 9
 parent: overview
 previous: overview
 next: quickstart
@@ -19,11 +19,17 @@ Après l’installation, suivez [Premier bloc audio](doc:quickstart) pour compil
 
 Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x ou 0.4.x (minimum 0.3.0). Obtenez CyDSP séparément. La compilation de référence utilise [CyDSP 0.4.7 à la révision `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
 
-Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le compiler. La 0.4.7 initiale et la 0.4.7 corrigée satisfont toutes deux ce contrôle, alors que la disposition en mémoire de `Adsr` et de `Fir` a changé. Lors de la mise à jour, recompilez CyDSP, Core, l’application et ses processus hôtes de plugins avec les mêmes en-têtes, archives statiques, runtime C++ et architecture cible.
+Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le compiler. Utilisez des en-têtes, des archives statiques, un runtime C++ et une architecture cible cohérents dans toute l’application.
 
 Le traçage optionnel demande CyInsightLib 0.1.1 ou ultérieur dans une installation commune. Activez `CYAUDIOCORE_ENABLE_INSIGHT` et `CYDSP_ENABLE_INSIGHT` lors de la compilation des archives ; l’application possède la session et collecte hors du callback audio. Les deux options sont désactivées par défaut. Lors d’une mise à jour, recompilez tous les modules instrumentés avec les mêmes en-têtes et archives du runtime.
 
-Pour migrer depuis CyAudioCore 0.1, demandez la version 0.2 du paquet dans CMake et recompilez les bibliothèques qui implémentent `AudioSource`. Son interface virtuelle inclut désormais `skipUnderrun`, que le transport appelle lorsqu’il avance malgré un manque d’échantillons, et `setLoop`, qui lui donne la boucle en cours de lecture. Les deux méthodes sont vides par défaut.
+## Mettre à jour une installation existante {#upgrade}
+
+Même si CMake trouve déjà CyAudioCore 0.2.1 et CyDSP 0.4.7, recompilez ensemble les composants suivants. Si vous venez de CyAudioCore 0.1, commencez par demander la version 0.2 du paquet dans CMake.
+
+1. Recompilez CyDSP à partir de la [révision de référence](doc:setup#requirements). La version 0.4.7 initiale et sa révision corrigée portent le même numéro, mais la disposition en mémoire de `Adsr` et de `Fir` diffère.
+2. Recompilez Core, toutes les bibliothèques qui implémentent `AudioSource` et l’application. L’ajout de la méthode virtuelle [setLoop](doc:sources#loops) modifie l’interface binaire. Les méthodes `setLoop` et `skipUnderrun` sont vides par défaut. Les sources qui n’utilisent aucune de ces notifications peuvent donc conserver leur code.
+3. Si vous hébergez des plugins, recompilez et remplacez [l’exécutable du worker](doc:plugins#load). Vérifiez que `PluginIsolationOptions::workerExecutable` pointe vers le nouveau binaire. Un worker compilé pour le protocole 4 est incompatible avec un hôte qui utilise le protocole 5.
 
 ## Compiler les sources {#build}
 

@@ -20,9 +20,9 @@ Bibliothèque audio C++20 pour les développeurs de moteurs audio, de stations d
 
 > **EN DÉVELOPPEMENT · 0.2.1**
 >
-> Cette mise à jour des sources corrige le positionnement et la détection de fin de flux des fichiers FLAC. Les [notes de version](VERSION.fr.md) précisent le contrôle de bornes ajouté au décodeur et les limites connues.
+> Cette mise à jour corrige le positionnement dans les fichiers FLAC, les coupures en fin de boucle et les clics lors de la répétition d’une note. Les plugins isolés continuent de traiter l’audio quand un menu modal est ouvert. Les [notes de version](VERSION.fr.md) détaillent le correctif de sécurité FLAC, les changements MIDI et les limites connues.
 >
-> **Vous utilisez déjà CyDSP 0.4.7 ?** Recompilez ensemble CyDSP, CyAudioCore, votre application et les processus hôtes de plugins. La version corrigée porte le même numéro, mais la disposition en mémoire de `Adsr` et de `Fir` a changé.
+> **Mise à jour d’une installation existante** — Recompilez ensemble CyDSP, CyAudioCore, vos sources audio personnalisées, votre application et les workers de plugins. La nouvelle méthode `AudioSource::setLoop` modifie l’interface binaire et les workers utilisent désormais le protocole 5. Suivez les [étapes de migration](https://mrmybal.github.io/CyAudioCore/#/fr/setup/upgrade) même si les numéros de version concordent.
 
 ## À propos de CyAudioCore
 
@@ -85,7 +85,7 @@ La configuration ne télécharge aucune dépendance. Les bibliothèques de produ
 | `CYAUDIOCORE_BUILD_INSIGHT_EXAMPLE` | OFF | Construit l’exemple de capture sans périphérique ; nécessite insight ON |
 | `CYAUDIOCORE_BUILD_FILES`, `CYAUDIOCORE_BUILD_DEVICES`, `CYAUDIOCORE_BUILD_SOURCES`, `CYAUDIOCORE_BUILD_PLUGINS` | ON | Active les modules correspondants |
 
-Les fournisseurs intégrés de plugins exigent un chemin absolu de worker dans `PluginIsolationOptions`. Le worker doit correspondre à l’ABI et au protocole de la bibliothèque. L’application gère les échéances audio ; un processus séparé isole les plantages sans garantir le temps d’exécution du code tiers.
+Indiquez dans `PluginIsolationOptions::workerExecutable` le chemin absolu du nouvel exécutable `cyaudio_plugin_worker`. Les fournisseurs intégrés exigent un worker dont l’ABI et le protocole correspondent à ceux de la bibliothèque. Votre application gère les échéances audio. Un processus séparé isole les plantages sans garantir le temps d’exécution du code tiers.
 
 Voir la [sélection miniaudio/PortAudio et les dépendances des backends](https://mrmybal.github.io/CyAudioCore/#/fr/audio/providers), les [contrats CLAP](https://mrmybal.github.io/CyAudioCore/#/fr/clap) et la [configuration des workers](https://mrmybal.github.io/CyAudioCore/#/fr/workers).
 

@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 4
+sourceRevision: 5
 parent: overview
 previous: audio
 next: midi
@@ -18,6 +18,12 @@ kind: guide
 Le PCM entier WAV/AIFF/AIFC/CAF suit les conventions d’échantillons normalisés. L’export entier arrondit et borne dans la plage de destination. Des métadonnées absentes restent absentes ; l’écriture par chemin remplace la destination par un temporaire terminé à la fermeture. Vérifiez les échecs de `write`, `flush` et `close`, y compris le remplacement final.
 
 Pour un fichier FLAC, `AudioFileReader::read(first, block, count)` commence à la trame demandée, même dans le dernier bloc compressé. Si la demande dépasse la fin du fichier, le lecteur renvoie `Status::end_of_stream`, indique dans `count` le nombre de trames lues et complète le bloc par du silence. Si un fichier tronqué ne contient pas toutes les trames annoncées, la lecture des données manquantes renvoie `Status::io_error`. Vous pouvez encore lire une partie intacte en amont.
+
+La lecture d’une trame FLAC qui contient moins de canaux que l’en-tête ne l’annonce renvoie aussi `Status::io_error`. Si l’encodeur FLAC refuse le nombre de canaux ou la fréquence d’échantillonnage, l’ouverture en écriture renvoie `Status::unsupported_format` et laisse le fichier de destination intact.
+
+Pour un fichier Ogg Vorbis composé de plusieurs flux enchaînés, dimensionnez le bloc de sortie selon le premier flux. Après un premier flux stéréo, un flux mono se joue sur les deux canaux. Si le premier flux est mono, le lecteur conserve le canal gauche des flux stéréo suivants.
+
+Sous Windows, le lecteur Media Foundation reprend le décodage au début du fichier déjà ouvert lors d’un retour en arrière en AAC, M4A ou WMA. Pour des déplacements fréquents en cours de montage, utilisez un proxy PCM afin d’éviter les décodages répétés.
 
 ## Préparer la lecture d’un fichier {#playback}
 
@@ -45,7 +51,13 @@ Envoyez `TransportAction::play` depuis l’unique producteur de contrôle ; `Aud
 
 `ReadAheadOptions` règle aussi la capacité des pages, les canaux/fréquence de sortie, les cartes temporelles et la politique de stretching. `SourceStretchMode` distingue choix automatique, rééchantillonnage et stretching ; consultez `stretchInfo()` plutôt que supposer le mode ou la latence. Le préremplissage peut attendre et reste hors callback. Suivez les sous-alimentations et choisissez explicitement `UnderrunPolicy` dans le transport.
 
-Avec `TransportAction::setLoop`, le worker lit le début de la boucle avant que le transport n’en atteigne la fin : un fichier tourne donc en boucle sans trou.
+## Lire un fichier en boucle {#loops}
+
+Sur le thread de contrôle, appelez `transport.enqueue({cyaudio::TransportAction::setLoop, first, end, true})` avant d’envoyer la commande de lecture. Exprimez les bornes en trames de la source avec `first < end` et `end <= source.info().frames`. La boucle inclut `first` et exclut `end`. Vérifiez le statut de chaque commande. Pour désactiver la boucle, envoyez `{cyaudio::TransportAction::setLoop, 0, 0, false}`.
+
+Au début du bloc suivant, le transport appelle `AudioSource::setLoop(first, end)`. Deux bornes égales signalent la fin du mode boucle. Si vous développez une source, utilisez cette notification pour anticiper les prochaines lectures. Conservez la position demandée par `readAt` et évitez toute allocation, entrée-sortie ou attente pendant la notification.
+
+`ReadAheadSource` prépare le début de la boucle pendant la lecture de la fin. Si vous modifiez les bornes au dernier moment, le worker peut manquer le premier retour. Définissez-les suffisamment tôt et surveillez les [manques de données](doc:troubleshooting#underruns).
 
 ## Enregistrer sans accès fichier dans le callback {#recording}
 
