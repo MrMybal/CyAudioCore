@@ -13,6 +13,17 @@ mais la disposition en mémoire de `Fir` et d’`Adsr` ainsi que le lissage expo
 dans `DspMath.h` ont changé depuis la 0.4.7 initiale. Recompilez ensemble CyDSP,
 Core, les applications et les processus hôtes de plugins.
 
+## Validation du 26 décembre 2026
+
+Sous Windows x64 Release, la bibliothèque complète passe ses **31 suites** avec CyDSP 0.4.7
+(`5e932d5`) et avec CyDSP 0.5.0 (`c82cb40`). Core seul passe ses 13 suites avec la 0.4.7
+publiée (`478a171`), avec la 0.3.2 (`5aad486`), et avec un paquet 0.4.7 installé. Il les
+passe aussi sous Linux x64 (WSL 2, GCC 13.3) avec la 0.5.0.
+
+La référence reste la 0.4.7 à la révision `478a171` : `5e932d5` et `c82cb40` n’étaient pas
+publiées à cette date. Le détail se trouve dans le
+[guide du jeu en direct](LiveServices.fr.md#compatibilité-avec-cydsp).
+
 ## Validation du 23 décembre 2026
 
 Sous Windows x64, MSVC 19.40 en Release, les en-têtes publics et les archives
@@ -158,7 +169,8 @@ Les quatorze composants de services et leurs notices dans Core sont inchangés.
 ## Versions CMake et ABI
 
 Le minimum compatible reste **CyDSP 0.3.0**. La recherche d’un paquet installé
-accepte les branches 0.4 et 0.3. Le checkout explicite
+essaie les branches 0.4, 0.3 puis 0.5. `CYAUDIOCORE_CYDSP_SERIES` change cet ordre et
+`CyDSP_DIR` désigne un paquet précis. Le checkout explicite
 `CYAUDIOCORE_CYDSP_SOURCE_DIR` reste utilisable.
 
 À la génération, Core enregistre la version réelle du target CyDSP. Son paquet

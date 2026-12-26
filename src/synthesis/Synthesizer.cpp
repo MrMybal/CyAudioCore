@@ -95,7 +95,8 @@ template <Sample T> struct Synthesizer<T>::State {
     // fade as a stolen one.
     Voice* start(unsigned group, unsigned channel, unsigned note, double velocity,
                  std::uint64_t id = 0, double pitch = 0, double pressure = 0, double timbre = .5,
-                 double base = -1, Voice* replaced = nullptr) noexcept {
+                 double base = -1, Voice* replaced = nullptr,
+                 std::int32_t noteId = -1) noexcept {
         auto chosen = replaced ? voices.begin() + (replaced - voices.data()) : voices.end();
         for (auto i = voices.begin(); !replaced && i != voices.end(); ++i) {
             if (!i->info.active) {
@@ -130,7 +131,8 @@ template <Sample T> struct Synthesizer<T>::State {
                   pressure,
                   timbre,
                   true,
-                  false};
+                  false,
+                  noteId};
         v.age = ++serial;
         v.fromMpe = id != 0;
         v.detached = false;
@@ -342,13 +344,64 @@ template <Sample T> struct Synthesizer<T>::State {
             }
         return Status::ok;
     }
+    void note(const ProcessEvent& e) noexcept {
+        const auto channel = e.channel ? e.channel : 1u;
+        if (e.kind == ProcessEventKind::noteOn) {
+            start(e.group, channel, static_cast<unsigned>(e.key), e.value, 0, 0, 0, .5, -1, nullptr,
+                  e.noteId);
+            return;
+        }
+        for (auto& v : voices) {
+            if (!v.info.active || v.fromMpe || v.info.group != e.group ||
+                (e.channel && v.info.channel != e.channel) ||
+                (e.key >= 0 && v.info.note != static_cast<unsigned>(e.key)) ||
+                (e.noteId >= 0 && v.info.noteId != e.noteId))
+                continue;
+            if (e.kind == ProcessEventKind::noteChoke)
+                stop(v);
+            else if (e.kind == ProcessEventKind::noteOff) {
+                if (!v.keyDown)
+                    continue;
+                v.keyDown = false;
+                if (!channels[v.info.group * 16 + v.info.channel - 1].sustain)
+                    release(v);
+                if (e.noteId < 0 && e.key >= 0)
+                    return; // One release for one attack of a repeated key.
+            } else if (e.id == static_cast<std::uint32_t>(NoteExpression::tuning)) {
+                v.pitch = std::clamp(e.value, -120.0, 120.0);
+                frequency(v);
+            } else if (e.id == static_cast<std::uint32_t>(NoteExpression::pressure))
+                v.info.pressure = std::clamp(e.value, 0.0, 1.0);
+            else if (e.id == static_cast<std::uint32_t>(NoteExpression::brightness))
+                v.info.timbre = std::clamp(e.value, 0.0, 1.0);
+        }
+    }
+    Status event(const ProcessEvent& e) noexcept {
+        switch (e.kind) {
+        case ProcessEventKind::midi1:
+            midi(0, MidiMessageView(e.midi.bytes()));
+            return Status::ok;
+        case ProcessEventKind::ump:
+            return ump(e.packet);
+        case ProcessEventKind::noteOn:
+        case ProcessEventKind::noteOff:
+        case ProcessEventKind::noteChoke:
+        case ProcessEventKind::noteExpression:
+            note(e);
+            return Status::ok;
+        default:
+            return Status::ok;
+        }
+    }
     Status render(AudioBlock<T> output, std::size_t first, std::size_t count) noexcept {
         if (!count)
             return Status::ok;
         for (auto& v : voices)
             if (v.info.active) {
                 auto full = sample ? sampleBuffer.block(count) : mono.block(count);
-                AudioBlock<T> wave(full.channelData(), sample ? sample->samples().channels() : 1,
+                AudioBlock<T> wave(full.channelData(), sample            ? sample->samples().channels()
+                                   : renderer.render ? renderer.channels
+                                                     : 1,
                                    count);
                 auto env = envelopes.block(count);
                 const auto& c = channels[v.info.group * 16 + v.info.channel - 1];
@@ -562,6 +615,10 @@ template <Sample T> Status Synthesizer<T>::setRenderer(SynthVoiceRenderer<T> ren
         return Status::not_prepared;
     if (activeVoices())
         return Status::transition_in_progress;
+    if (!renderer.channels || renderer.channels > 2)
+        return Status::invalid_argument;
+    if (renderer.channels == 2 && state_->spec.channels != 2)
+        return Status::channel_mismatch;
     state_->renderer = renderer;
     state_->sample = nullptr;
     state_->wavetable = nullptr;
@@ -625,6 +682,36 @@ Status Synthesizer<T>::process(AudioBlock<T> out, const MidiBuffer* midi, const 
             status = s.ump(events[b++].packet);
         if (status != Status::ok)
             return status;
+    }
+    return s.render(out, position, out.frames() - position);
+}
+template <Sample T>
+Status Synthesizer<T>::processEvents(AudioBlock<T> out, std::span<const ProcessEvent> events,
+                                     bool add) noexcept {
+    CYAUDIO_INSIGHT_SCOPE("CyAudioCore.Synthesizer.processEvents");
+    if (!state_)
+        return Status::not_prepared;
+    auto& s = *state_;
+    auto status = validateProcessBlocks<T>(s.spec, out, out);
+    if (status != Status::ok)
+        return status;
+    std::size_t position = 0;
+    for (const auto& e : events) {
+        if (e.frame < position || e.frame >= out.frames() || !e.valid())
+            return Status::invalid_argument;
+        position = e.frame;
+    }
+    if (!add)
+        for (std::size_t ch = 0; ch < out.channels(); ++ch)
+            s.ops.fill(out.channel(ch), T{});
+    position = 0;
+    for (const auto& e : events) {
+        status = s.render(out, position, e.frame - position);
+        if (status == Status::ok)
+            status = s.event(e);
+        if (status != Status::ok)
+            return status;
+        position = e.frame;
     }
     return s.render(out, position, out.frames() - position);
 }

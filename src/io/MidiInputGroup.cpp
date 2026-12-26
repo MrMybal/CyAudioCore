@@ -140,6 +140,10 @@ Status MidiInputGroup::disconnect(std::size_t id) noexcept {
 Status MidiInputGroup::collect(const AudioClockAnchor& clock, std::uint32_t frames) noexcept {
     return state_ ? state_->bank.collect(clock, frames) : Status::not_prepared;
 }
+Status MidiInputGroup::collect(const AudioClockAnchor& clock, std::uint32_t frames,
+                               ProcessEventBuffer& out) noexcept {
+    return state_ ? state_->bank.collect(clock, frames, out) : Status::not_prepared;
+}
 MidiInputPortBlock MidiInputGroup::block(std::size_t id) const noexcept {
     return state_ ? state_->bank.block(id) : MidiInputPortBlock{};
 }

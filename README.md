@@ -49,7 +49,7 @@ Open the [offline reader](Documentation/Documentation.html#/en/overview) from a 
 
 ## Installation
 
-CyAudioCore requires CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). For the Windows x64 reference build, use [CyDSP 0.4.7 at `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8). It includes the fixes for ADSR automation, sample loops and graph bypass fades. CMake checks the installed version but cannot distinguish revisions of 0.4.7.
+CyAudioCore requires CMake 3.24+, a C++20 compiler and CyDSP 0.3.x, 0.4.x or 0.5.x (minimum 0.3.0). For the Windows x64 reference build, use [CyDSP 0.4.7 at `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8). It includes the fixes for ADSR automation, sample loops and graph bypass fades. CMake checks the installed version but cannot distinguish revisions of 0.4.7.
 
 With CyAudioCore and CyDSP installed in the same prefix, add this to your application's `CMakeLists.txt`:
 
@@ -123,5 +123,6 @@ CyAudioCore uses the [MIT license](LICENSE). Dependencies retain their own terms
 
 - [Manual](https://mrmybal.github.io/CyAudioCore/#/en/overview)
 - [Architecture](docs/Architecture.md)
+- [Live playing and hot replacement (French)](docs/LiveServices.fr.md)
 - [Source repository](https://github.com/MrMybal/CyAudioCore)
 - [Issue tracker](https://github.com/MrMybal/CyAudioCore/issues)

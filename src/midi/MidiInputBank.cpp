@@ -1,5 +1,6 @@
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/midi/MidiInputBank.h"
+#include <array>
 namespace cyaudio {
 struct MidiInputBank::State {
     struct Port {
@@ -82,6 +83,13 @@ Status MidiInputBank::ingestUmp(std::size_t id, std::uint64_t time,
     return id < ports() ? state_->ports[id]->collector.pushUmp(time, packet)
                         : Status::invalid_argument;
 }
+Status MidiInputBank::ingestControl(std::size_t id, std::uint64_t time, std::uint32_t control,
+                                    double value, ControlGesture gesture) noexcept {
+    if (!state_)
+        return Status::not_prepared;
+    return id < ports() ? state_->ports[id]->collector.pushControl(time, control, value, gesture)
+                        : Status::invalid_argument;
+}
 Status MidiInputBank::invalidate(std::size_t id) noexcept {
     if (!state_)
         return Status::not_prepared;
@@ -120,6 +128,41 @@ Status MidiInputBank::collect(const AudioClockAnchor& anchor, std::uint32_t fram
     }
     return result;
 }
+Status MidiInputBank::collect(const AudioClockAnchor& anchor, std::uint32_t frames,
+                              ProcessEventBuffer& out) noexcept {
+    if (!state_)
+        return Status::not_prepared;
+    if (!isFinite(anchor.sampleRate) || anchor.sampleRate <= 0 || anchor.sampleRate > 1e9 ||
+        anchor.firstFrame > std::numeric_limits<std::uint64_t>::max() - frames)
+        return Status::invalid_argument;
+    if (!frames)
+        return Status::ok;
+    // Each port already delivers in frame order: always take the earliest, lowest port first.
+    std::array<std::uint32_t, 64> next{};
+    std::array<bool, 64> ready{};
+    const auto count = ports();
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& collector = state_->ports[i]->collector;
+        collector.beginEvents();
+        ready[i] = collector.nextEvent(anchor, frames, next[i]);
+    }
+    auto result = Status::ok;
+    for (;;) {
+        auto chosen = count;
+        for (std::size_t i = 0; i < count; ++i)
+            if (ready[i] && (chosen == count || next[i] < next[chosen]))
+                chosen = i;
+        if (chosen == count)
+            return result;
+        auto& collector = state_->ports[chosen]->collector;
+        const auto r = collector.takeEvent(next[chosen], static_cast<std::uint16_t>(chosen), out);
+        if (r != Status::ok)
+            result = r;
+        if (r == Status::update_queue_full || r == Status::not_prepared)
+            return result;
+        ready[chosen] = collector.nextEvent(anchor, frames, next[chosen]);
+    }
+}
 MidiInputPortBlock MidiInputBank::block(std::size_t id) const noexcept {
     if (!state_ || id >= ports())
         return {};
@@ -128,5 +171,11 @@ MidiInputPortBlock MidiInputBank::block(std::size_t id) const noexcept {
 }
 std::size_t MidiInputBank::ports() const noexcept {
     return state_ ? state_->ports.size() : 0;
+}
+std::uint32_t MidiInputBank::overflows(std::size_t id) const noexcept {
+    return state_ && id < ports() ? state_->ports[id]->collector.overflows() : 0;
+}
+std::uint32_t MidiInputBank::lateMessages(std::size_t id) const noexcept {
+    return state_ && id < ports() ? state_->ports[id]->collector.lateMessages() : 0;
 }
 } // namespace cyaudio

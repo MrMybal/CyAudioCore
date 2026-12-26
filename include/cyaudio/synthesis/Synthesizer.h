@@ -4,6 +4,7 @@
 #include "cydsp/core/Cpu.h"
 #include "cydsp/synthesis/SampleData.h"
 #include "cyaudio/midi/Mpe.h"
+#include "cyaudio/midi/ProcessEvent.h"
 #include "cyaudio/midi/Ump.h"
 #include "cydsp/processors/Generators.h"
 #include "cydsp/synthesis/Wavetable.h"
@@ -15,6 +16,7 @@ struct SynthVoiceInfo {
     unsigned group = 0, channel = 1, note = 60;
     double frequency = 440, velocity = 0, pressure = 0, timbre = .5;
     bool active = false, releasing = false;
+    std::int32_t noteId = -1; // Identity of a noteOn event, -1 when it has none.
 };
 struct SynthParameters {
     AdsrParameters envelope{};
@@ -24,11 +26,16 @@ struct SynthParameters {
     SampleInterpolation sampleInterpolation = SampleInterpolation::bandLimited;
 };
 Status validateSynthParameters(const SynthParameters&) noexcept;
+// Bare signal of a voice. The synthesizer then applies, to every channel alike, the envelope,
+// velocity, gain, pressure, volume and steal fade, and last the pan: a constant-power law whose
+// two gains act as a balance on a stereo voice, whose channels are never mixed together.
+// The block is cleared before each call. MIDI, event and block boundaries split the calls.
 template <Sample T> struct SynthVoiceRenderer {
     void* context = nullptr;
     void (*start)(void*, const SynthVoiceInfo&) noexcept = nullptr;
     void (*stop)(void*, const SynthVoiceInfo&) noexcept = nullptr;
-    Status (*render)(void*, const SynthVoiceInfo&, AudioBlock<T> mono) noexcept = nullptr;
+    Status (*render)(void*, const SynthVoiceInfo&, AudioBlock<T>) noexcept = nullptr;
+    std::size_t channels = 1; // Channels of the block; 2 needs a stereo synthesizer.
 };
 // Prepared polyphonic oscillator/sampler/custom voices, sample-accurate MIDI1/MPE/UMP events.
 template <Sample T> class Synthesizer {
@@ -46,10 +53,16 @@ template <Sample T> class Synthesizer {
     Status setMpeZones(unsigned lowerMembers, unsigned upperMembers) noexcept;
     // Configuration and sample lifetime are control-thread responsibilities; voices must be idle.
     Status setSample(const SampleData<T>*) noexcept;
+    // To change what voices play while they sound, install a VoiceModuleHost once.
+    // channel_mismatch: a stereo renderer when the output is not stereo.
     Status setRenderer(SynthVoiceRenderer<T>) noexcept;
     Status setWavetable(const Wavetable<T>*) noexcept;
     Status process(AudioBlock<T>, const MidiBuffer* midi = nullptr, const UmpBuffer* ump = nullptr,
                    bool add = false) noexcept;
+    // Same render from typed events, in frame order. Uses midi1 (as group 0), ump and note
+    // kinds; the others are ignored. Notes with an identity play on independent channels, follow
+    // the controllers of the MIDI 2 protocol, and read tuning, brightness and pressure.
+    Status processEvents(AudioBlock<T>, std::span<const ProcessEvent>, bool add = false) noexcept;
     void reset() noexcept;
     [[nodiscard]] std::size_t activeVoices() const noexcept;
     [[nodiscard]] std::uint64_t stolenVoices() const noexcept;

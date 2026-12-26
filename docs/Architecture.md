@@ -24,6 +24,13 @@ nonblocking submission, collection and deadline discard with variable block size
 Application graph scheduling and OS privilege restriction remain separate work.
 See [mandatory isolation and scheduling](PluginIsolation.fr.md) and [plugins](Plugins.md).
 
+Live playing stays in Core and is independent of plugin formats: typed events with
+their source, a router that owns the notes in progress, a chain of claimable rules,
+command and feedback queues, and modules replaced at block boundaries. Compiled code
+reaches it as prepared function tables; Core never loads a library. An optional
+adapter in Plugins converts these events for plugin instances.
+See [live services](LiveServices.fr.md).
+
 CLAP is the primary plugin format. Its stable advanced control interfaces are
 exposed through original portable types in ClapExtensions.h; the upstream C ABI
 stays private. Application menus, track context and an optional task executor are

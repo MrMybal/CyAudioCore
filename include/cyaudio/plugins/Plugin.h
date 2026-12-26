@@ -1,5 +1,6 @@
 #pragma once
 #include "cyaudio/core/DspTypes.h"
+#include "cyaudio/core/Transport.h"
 #include "cyaudio/midi/Ump.h"
 #include "cydsp/core/AudioBlock.h"
 #include <filesystem>
@@ -134,16 +135,6 @@ struct PluginDescription {
 struct PluginTiming {
     std::uint32_t latencyFrames = 0, tailFrames = 0;
     bool latencyKnown = false, tailKnown = false, infiniteTail = false;
-};
-struct PluginTransport {
-    std::int64_t songFrame = 0;
-    double beats = 0, seconds = 0, tempo = 120, tempoIncrement = 0;
-    double loopStartBeats = 0, loopEndBeats = 0, loopStartSeconds = 0, loopEndSeconds = 0;
-    double barStart = 0;
-    std::int32_t barNumber = 0;
-    std::uint16_t numerator = 4, denominator = 4;
-    bool hasSongFrame = false, hasBeats = false, hasSeconds = false, hasTempo = false,
-         hasSignature = false, playing = false, recording = false, looping = false, preRoll = false;
 };
 enum class PluginEventKind {
     noteOn,

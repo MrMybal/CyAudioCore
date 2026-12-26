@@ -60,6 +60,9 @@ class MidiConnection {
     void close() noexcept;
     Status send(const MidiConnectionMessage&) noexcept;
     Status collect(const AudioClockAnchor&, std::uint32_t, MidiBuffer&, UmpBuffer&) noexcept;
+    // Typed events under the given port; a disconnection appears as sourceReleased.
+    Status collect(const AudioClockAnchor&, std::uint32_t, std::uint16_t port,
+                   ProcessEventBuffer&) noexcept;
     [[nodiscard]] bool connected() const noexcept;
     [[nodiscard]] std::uint32_t generation() const noexcept;
 

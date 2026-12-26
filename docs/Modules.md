@@ -8,7 +8,7 @@ complete DocData folder.
 | Target | Scope |
 | --- | --- |
 | CyAudioCore::CyAudioCore | Interface aggregate of configured static modules |
-| CyAudioCore::Core | MIDI1/SMF/MPE/UMP/MIDI-CI/property services, synthesis orchestration, memory sources, transport/time maps |
+| CyAudioCore::Core | MIDI1/SMF/MPE/UMP/MIDI-CI/property services, synthesis orchestration, memory sources, transport/time maps, live event routing, commands/feedback, replaceable modules |
 | CyAudioCore::Files | Codecs, metadata, editing PCM proxy, waveform/IR assets, instrument presets/loading |
 | CyAudioCore::Devices | Audio/MIDI devices, device/connection managers and native MIDI2 transports |
 | CyAudioCore::Sources | File read-ahead, stretching integration and background recording ; requires Files |
@@ -17,6 +17,10 @@ complete DocData folder.
 Every target consumes public CyDSP declarations. The application chooses its UI,
 thread scheduling and filesystem/device access. Built-in plugin providers require
 a worker and isolate discovery and instances; see [isolation](PluginIsolation.fr.md).
+
+Live playing, from input ports to replaceable rules, effects and voices, needs Core
+alone. See the [live services guide](LiveServices.fr.md) and its
+[device-free example](../examples/LiveKeyboard.cpp).
 
 CLAP is the primary plugin format. See the [stable extension matrix and examples](Clap.fr.md).
 

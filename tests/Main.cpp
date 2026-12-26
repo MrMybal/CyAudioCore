@@ -6,6 +6,7 @@ void ciPropertyRegression(); void ciAdvancedRegression(); void dawMidiRegression
 void midi2ProtocolRegression(); void dawRegression(); void midiProtocolRegression(); void instrumentRegression();
 void synthWavetableRegression();
 void dspCompositionRegression();
+void liveEventsRegression(); void liveControlRegression(); void liveModulesRegression(); void liveScenarioRegression();
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
 void audioProviderRegression();
 #if CYAUDIOCORE_WITH_PORTAUDIO
@@ -40,6 +41,8 @@ const Suite suites[] = {
  {"daw", &plain<&dawRegression>}, {"midiProtocol", &plain<&midiProtocolRegression>},
  {"instrument", &plain<&instrumentRegression>}, {"synthWavetable", &plain<&synthWavetableRegression>},
  {"dspComposition", &plain<&dspCompositionRegression>},
+ {"liveEvents", &plain<&liveEventsRegression>}, {"liveControl", &plain<&liveControlRegression>},
+ {"liveModules", &plain<&liveModulesRegression>}, {"liveScenario", &plain<&liveScenarioRegression>},
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
  {"audioProvider", &plain<&audioProviderRegression>},
 #if CYAUDIOCORE_WITH_PORTAUDIO

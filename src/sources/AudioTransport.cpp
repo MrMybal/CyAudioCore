@@ -82,6 +82,13 @@ Status TempoMap::frameAtBeat(double beat, std::uint64_t& frame) const noexcept {
     frame = static_cast<std::uint64_t>(std::llround(value));
     return Status::ok;
 }
+std::uint64_t TempoMap::nextChange(std::uint64_t frame) const noexcept {
+    // position applies a point from the first whole frame at or after its exact place.
+    const auto where = std::upper_bound(points_.begin(), points_.end(), static_cast<double>(frame),
+                                        [](double v, const Point& p) { return v < p.frame; });
+    return where == points_.end() ? std::numeric_limits<std::uint64_t>::max()
+                                  : static_cast<std::uint64_t>(std::ceil(where->frame));
+}
 template <Sample T> struct AudioTransport<T>::State {
     ProcessSpec spec;
     AudioSource<T>* source = nullptr;

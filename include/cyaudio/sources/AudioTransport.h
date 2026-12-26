@@ -18,6 +18,8 @@ class TempoMap {
     Status prepare(double sampleRate, std::span<const TempoPoint>) noexcept;
     [[nodiscard]] MusicalPosition position(std::uint64_t frame) const noexcept;
     Status frameAtBeat(double beat, std::uint64_t&) const noexcept;
+    // First frame after this one where another tempo point applies; UINT64_MAX without one.
+    [[nodiscard]] std::uint64_t nextChange(std::uint64_t frame) const noexcept;
     [[nodiscard]] double sampleRate() const noexcept {
         return rate_;
     }

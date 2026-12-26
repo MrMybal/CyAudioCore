@@ -22,6 +22,8 @@ class MidiInputGroup {
     // Explicit backend failure/hotplug notification from the application, on producer.
     Status disconnect(std::size_t port) noexcept;
     Status collect(const AudioClockAnchor&, std::uint32_t frames) noexcept;
+    // One ordered buffer for all ports, see MidiInputBank::collect.
+    Status collect(const AudioClockAnchor&, std::uint32_t frames, ProcessEventBuffer&) noexcept;
     [[nodiscard]] MidiInputPortBlock block(std::size_t port) const noexcept;
     [[nodiscard]] bool connected(std::size_t port) const noexcept;
     [[nodiscard]] Status portStatus(std::size_t port) const noexcept;

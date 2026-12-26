@@ -14,14 +14,29 @@ option(CYAUDIOCORE_ENABLE_INSIGHT "Instrument implementations with an applicatio
 if(CYAUDIOCORE_ENABLE_INSIGHT AND NOT TARGET CyInsightLib::CyInsightLib)
  find_package(CyInsightLib 0.1.1 CONFIG REQUIRED)
 endif()
+# A CyDSP package only answers for its own minor series. The last series added comes last: installing
+# it beside another one changes nothing until it is asked for, either here or with CyDSP_DIR.
+set(CYAUDIOCORE_CYDSP_SERIES "0.4;0.3;0.5" CACHE STRING "Accepted CyDSP package series, preferred first")
 set(CYAUDIOCORE_CYDSP_SOURCE_DIR "" CACHE PATH "Optional explicit CyDSP source checkout; otherwise use installed package")
 if(NOT TARGET CyDSP::CyDSP)
  if(CYAUDIOCORE_CYDSP_SOURCE_DIR)
   add_subdirectory("${CYAUDIOCORE_CYDSP_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/cydsp")
  else()
-  find_package(CyDSP 0.4 CONFIG QUIET)
+  set(cyaudio_dsp_choice "${CyDSP_DIR}")
+  if(cyaudio_dsp_choice)
+   find_package(CyDSP CONFIG QUIET PATHS "${cyaudio_dsp_choice}" NO_DEFAULT_PATH)
+   string(REGEX MATCH "^[0-9]+\\.[0-9]+" cyaudio_dsp_series "${CyDSP_VERSION}")
+   if(CyDSP_FOUND AND NOT cyaudio_dsp_series IN_LIST CYAUDIOCORE_CYDSP_SERIES)
+    message(FATAL_ERROR "CyDSP_DIR holds CyDSP ${CyDSP_VERSION}; accepted series: ${CYAUDIOCORE_CYDSP_SERIES}")
+   endif()
+  endif()
+  foreach(series IN LISTS CYAUDIOCORE_CYDSP_SERIES)
+   if(NOT CyDSP_FOUND)
+    find_package(CyDSP ${series} CONFIG QUIET)
+   endif()
+  endforeach()
   if(NOT CyDSP_FOUND)
-   find_package(CyDSP 0.3 CONFIG REQUIRED)
+   message(FATAL_ERROR "No CyDSP package of an accepted series (${CYAUDIOCORE_CYDSP_SERIES}) was found. Set CMAKE_PREFIX_PATH, CyDSP_DIR or CYAUDIOCORE_CYDSP_SOURCE_DIR.")
   endif()
  endif()
 endif()
@@ -37,6 +52,9 @@ if(CYAUDIOCORE_PACKAGE_CYDSP_VERSION VERSION_LESS 0.3)
  message(FATAL_ERROR "CyAudioCore requires CyDSP 0.3 or later")
 endif()
 message(STATUS "CyAudioCore dependency: CyDSP ${CYAUDIOCORE_PACKAGE_CYDSP_VERSION}")
+if(CYAUDIOCORE_PACKAGE_CYDSP_VERSION VERSION_GREATER_EQUAL 0.6)
+ message(STATUS "CyDSP ${CYAUDIOCORE_PACKAGE_CYDSP_VERSION} is newer than the series validated with this CyAudioCore")
+endif()
 set(CYAUDIOCORE_PACKAGE_THREADS OFF)
 set(CYAUDIOCORE_PACKAGE_ALSA OFF)
 set(CYAUDIOCORE_PACKAGE_JACK OFF)
@@ -51,24 +69,32 @@ if(CYAUDIOCORE_WITH_PORTAUDIO AND NOT CYAUDIOCORE_BUILD_DEVICES)
  message(FATAL_ERROR "PortAudio requires CYAUDIOCORE_BUILD_DEVICES")
 endif()
 add_library(CyAudioCoreEngine STATIC
+ src/control/Control.cpp
  src/midi/CiProperty.cpp
  src/midi/CiPropertyClient.cpp
  src/midi/CiPropertyPatch.cpp
  src/midi/CiPropertyStore.cpp
+ src/midi/EventRouter.cpp
  src/midi/Midi.cpp
  src/midi/Midi2Controllers.cpp
  src/midi/MidiCi.cpp
  src/midi/MidiEventCollector.cpp
  src/midi/MidiInputBank.cpp
  src/midi/Mpe.cpp
+ src/midi/ProcessEvent.cpp
  src/midi/Ump.cpp
  src/midi/UmpEndpoint.cpp
  src/midi/UmpEndpointService.cpp
  src/midi/UmpExtensions.cpp
+ src/modules/EventChain.cpp
+ src/modules/EventModule.cpp
+ src/modules/ProcessModule.cpp
  src/sources/AudioTransport.cpp
+ src/sources/ProcessTimeline.cpp
  src/sources/SourceTimeMap.cpp
  src/sources/SourceStretch.cpp
  src/synthesis/Synthesizer.cpp
+ src/synthesis/VoiceModule.cpp
 )
 add_library(CyAudioCore::Core ALIAS CyAudioCoreEngine)
 set_target_properties(CyAudioCoreEngine PROPERTIES EXPORT_NAME Core POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
@@ -180,7 +206,7 @@ if(CYAUDIOCORE_BUILD_FILES AND CYAUDIOCORE_BUILD_SOURCES)
     install(TARGETS CyAudioCoreSources EXPORT CyAudioCoreTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()
 if(CYAUDIOCORE_BUILD_PLUGINS)
-    add_library(CyAudioCorePlugins STATIC src/plugins/Lv2Plugin.cpp src/plugins/JsfxPlugin.cpp src/plugins/Plugin.cpp src/plugins/SharedModule.cpp src/plugins/PluginWorker.cpp src/plugins/PluginWorkerNative.cpp src/plugins/PluginWorkerServer.cpp src/plugins/PluginRemoteServer.cpp src/plugins/IsolatedPlugin.cpp src/plugins/ClapPlugin.cpp src/plugins/ClapPresets.cpp src/plugins/Vst3Plugin.cpp)
+    add_library(CyAudioCorePlugins STATIC src/plugins/Lv2Plugin.cpp src/plugins/JsfxPlugin.cpp src/plugins/Plugin.cpp src/plugins/ProcessEvents.cpp src/plugins/SharedModule.cpp src/plugins/PluginWorker.cpp src/plugins/PluginWorkerNative.cpp src/plugins/PluginWorkerServer.cpp src/plugins/PluginRemoteServer.cpp src/plugins/IsolatedPlugin.cpp src/plugins/ClapPlugin.cpp src/plugins/ClapPresets.cpp src/plugins/Vst3Plugin.cpp)
     include(cmake/PluginRuntimes.cmake)
     add_library(CyAudioCore::Plugins ALIAS CyAudioCorePlugins)
     set_target_properties(CyAudioCorePlugins PROPERTIES EXPORT_NAME Plugins CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
@@ -231,6 +257,16 @@ else()
  target_compile_options(CyAudioCoreEngine PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
 endif()
 
+option(CYAUDIOCORE_BUILD_LIVE_EXAMPLE "Build the device-free live keyboard example" OFF)
+if(CYAUDIOCORE_BUILD_LIVE_EXAMPLE)
+ add_executable(cyaudio_live_keyboard examples/LiveKeyboard.cpp)
+ target_link_libraries(cyaudio_live_keyboard PRIVATE CyAudioCore::Core)
+ if(MSVC)
+  target_compile_options(cyaudio_live_keyboard PRIVATE /W4 /permissive- /utf-8)
+ else()
+  target_compile_options(cyaudio_live_keyboard PRIVATE -Wall -Wextra -Wpedantic)
+ endif()
+endif()
 option(CYAUDIOCORE_BUILD_INSIGHT_EXAMPLE "Build the explicit device-free CyInsight capture example" OFF)
 if(CYAUDIOCORE_BUILD_INSIGHT_EXAMPLE)
  if(NOT CYAUDIOCORE_ENABLE_INSIGHT)
@@ -264,10 +300,10 @@ if(CYAUDIOCORE_BUILD_TESTS)
  enable_testing()
  find_package(Threads REQUIRED)
  add_executable(cyaudio_tests tests/Main.cpp tests/RealtimeRegression.cpp tests/CiAdvancedRegression.cpp tests/CiPropertyRegression.cpp tests/DawMidiRegression.cpp tests/Midi2Regression.cpp tests/DawRegression.cpp tests/MidiProtocolRegression.cpp tests/InstrumentRegression.cpp tests/SynthWavetableRegression.cpp)
- target_sources(cyaudio_tests PRIVATE tests/DspCompositionRegression.cpp)
+ target_sources(cyaudio_tests PRIVATE tests/DspCompositionRegression.cpp tests/LiveEventsRegression.cpp tests/LiveControlRegression.cpp tests/LiveModulesRegression.cpp tests/LiveScenarioRegression.cpp)
  target_link_libraries(cyaudio_tests PRIVATE CyAudioCore::CyAudioCore Threads::Threads)
  # One CTest entry per suite (tests/Main.cpp selectors), so one failure does not hide the rest.
- set(cyaudio_suites ciProperty ciAdvanced dawMidi midi2Protocol daw midiProtocol instrument synthWavetable dspComposition)
+ set(cyaudio_suites ciProperty ciAdvanced dawMidi midi2Protocol daw midiProtocol instrument synthWavetable dspComposition liveEvents liveControl liveModules liveScenario)
  if(CYAUDIOCORE_BUILD_DEVICES)
   target_sources(cyaudio_tests PRIVATE tests/AudioProviderRegression.cpp examples/AudioProviders.cpp)
   target_include_directories(cyaudio_tests PRIVATE src)
@@ -389,7 +425,7 @@ else()
 endif()
 endif()
 if(CYAUDIOCORE_SANITIZE_ADDRESS)
- foreach(t IN ITEMS CyAudioCoreEngine CyAudioCoreFiles CyAudioCoreDevices CyAudioCorePortAudio CyAudioCoreSources CyAudioCorePlugins CyAudioCorePluginRuntime cyaudio_sleep_vst cyaudio_sleep_fixture cyaudio_state_fixture cydsp_lv2_fixture cydsp_clap_fixture cyaudio_clap_advanced cydsp_vst_fixture cydsp_plugin_worker_fixture cyaudio_tests)
+ foreach(t IN ITEMS CyAudioCoreEngine CyAudioCoreFiles CyAudioCoreDevices CyAudioCorePortAudio CyAudioCoreSources CyAudioCorePlugins CyAudioCorePluginRuntime cyaudio_sleep_vst cyaudio_sleep_fixture cyaudio_state_fixture cydsp_lv2_fixture cydsp_clap_fixture cyaudio_clap_advanced cydsp_vst_fixture cydsp_plugin_worker_fixture cyaudio_tests cyaudio_live_keyboard)
   if(TARGET ${t})
    if(MSVC)
     target_compile_options(${t} PRIVATE /fsanitize=address /Zi)
@@ -446,6 +482,16 @@ endif()
 if(CYAUDIOCORE_BUILD_MEASUREMENTS)
  add_executable(cyaudio_measurements tests/Measurements.cpp)
  target_link_libraries(cyaudio_measurements PRIVATE CyAudioCore::CyAudioCore)
+endif()
+option(CYAUDIOCORE_BUILD_LIVE_MEASUREMENTS "Build explicit device-free live service measurements" OFF)
+if(CYAUDIOCORE_BUILD_LIVE_MEASUREMENTS)
+ add_executable(cyaudio_live_measurements tests/LiveMeasurements.cpp)
+ target_link_libraries(cyaudio_live_measurements PRIVATE CyAudioCore::Core)
+ if(MSVC)
+  target_compile_options(cyaudio_live_measurements PRIVATE /W4 /fp:strict /utf-8)
+ else()
+  target_compile_options(cyaudio_live_measurements PRIVATE -Wall -Wextra -ffp-contract=off)
+ endif()
 endif()
 option(CYAUDIOCORE_BUILD_PATH_MEASUREMENTS "Build explicit device-free service path measurements" OFF)
 if(CYAUDIOCORE_BUILD_PATH_MEASUREMENTS)

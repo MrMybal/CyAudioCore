@@ -415,6 +415,10 @@ Status MidiConnection::collect(const AudioClockAnchor& a, std::uint32_t n, MidiB
                                UmpBuffer& u) noexcept {
     return state_ ? state_->collector.collect(a, n, m, u) : Status::not_prepared;
 }
+Status MidiConnection::collect(const AudioClockAnchor& a, std::uint32_t n, std::uint16_t port,
+                               ProcessEventBuffer& out) noexcept {
+    return state_ ? state_->collector.collect(a, n, port, out) : Status::not_prepared;
+}
 bool MidiConnection::connected() const noexcept {
     return state_ && state_->active.load(std::memory_order_acquire);
 }
