@@ -20,9 +20,9 @@ Bibliothèque audio C++20 pour les développeurs de moteurs audio, de stations d
 
 > **EN DÉVELOPPEMENT · 0.2.1**
 >
-> Cette mise à jour corrige le positionnement dans les fichiers FLAC, les coupures en fin de boucle et les clics lors de la répétition d’une note. Les plugins isolés continuent de traiter l’audio quand un menu modal est ouvert. Les [notes de version](VERSION.fr.md) détaillent le correctif de sécurité FLAC, les changements MIDI et les limites connues.
+> Vous pouvez désormais déplacer le point de partage d’un clavier pendant une note, remplacer un effet à plusieurs ports entre deux blocs et modifier la carte de temps d’un clip en pleine lecture. Les [notes de version](VERSION.fr.md) détaillent les changements d’API, les correctifs des codecs et les limites connues.
 >
-> **Mise à jour d’une installation existante** — Recompilez ensemble CyDSP, CyAudioCore, vos sources audio personnalisées, votre application et les workers de plugins. La nouvelle méthode `AudioSource::setLoop` modifie l’interface binaire et les workers utilisent désormais le protocole 5. Suivez les [étapes de migration](https://mrmybal.github.io/CyAudioCore/#/fr/setup/upgrade) même si les numéros de version concordent.
+> **Avant la mise à jour**, vérifiez que vous disposez de CyDSP 0.6.x ou 0.7.x. Recompilez ensemble CyAudioCore, vos sources et processeurs d’étirement personnalisés, votre application et les workers de plugins du protocole 5. Suivez les [étapes de migration](https://mrmybal.github.io/CyAudioCore/#/fr/setup/upgrade) même si les numéros de version concordent. Certains anciens exports Ogg Vorbis multicanaux doivent être refaits.
 
 ## À propos de CyAudioCore
 
@@ -34,13 +34,17 @@ Les buffers, vues et traitements numériques sont ceux de CyDSP. Les SDK de pér
 
 Commencez par [compiler et lier](https://mrmybal.github.io/CyAudioCore/#/fr/setup), puis suivez le tutoriel [Premier bloc audio](https://mrmybal.github.io/CyAudioCore/#/fr/quickstart). Il vérifie un rendu en mémoire avant de connecter l’audio ou de charger des plugins. Le [dépannage](https://mrmybal.github.io/CyAudioCore/#/fr/troubleshooting) part des erreurs CMake, du silence, des underruns et des problèmes de workers.
 
-Le [lecteur hors ligne](Documentation/Documentation.html#/fr/overview) s’ouvre depuis un checkout ou une installation locale. Conservez tout le dossier `Documentation/` ; aucun serveur ni Node.js n’est nécessaire à la lecture. Sur GitHub, utilisez les liens du manuel hébergé.
+Essayez l’[exemple de clavier en direct](https://mrmybal.github.io/CyAudioCore/#/fr/live/keyboard) pour suivre le routage dans le journal des événements. Il utilise une horloge simulée et effectue le rendu en mémoire. Le [moteur de l’exemple](examples/LiveKeyboard.h) se lie uniquement à `CyAudioCore::Core`.
+
+Ouvrez le [lecteur hors ligne](Documentation/Documentation.html#/fr/overview) depuis les sources ou une installation locale. Conservez le dossier `Documentation/` complet. La lecture ne nécessite ni serveur ni Node.js.
 
 ## Fonctionnalités
 
-- **Périphériques audio** : miniaudio par défaut ; PortAudio optionnel derrière les mêmes API. Le fournisseur d’E/S et le backend système se sélectionnent séparément.
+- **Périphériques audio** avec miniaudio ou PortAudio en option. [VirtualAudioIo](https://mrmybal.github.io/CyAudioCore/#/fr/audio/virtual) relie des appareils dotés d’horloges indépendantes à un même ensemble de canaux.
+- **Jeu en direct** avec routage MIDI, retour vers les surfaces de contrôle et remplacement à chaud des règles, des voix et des [effets à plusieurs ports](https://mrmybal.github.io/CyAudioCore/#/fr/live/ports).
+- **Threads partagés** pour répartir les tâches indépendantes d’un bloc avec `RenderCrew` et mutualiser les accès aux fichiers des lecteurs et enregistreurs avec [StreamService](https://mrmybal.github.io/CyAudioCore/#/fr/sources/shared).
 - **MIDI** : périphériques et reconnexion, MIDI 1, MPE, UMP/MIDI 2, MIDI-CI et échange de propriétés.
-- **Fichiers et sources** : codecs, métadonnées, proxy PCM pour l’édition, cache de formes d’onde, lecture anticipée et enregistrement en arrière-plan.
+- **Fichiers et sources** avec codecs, métadonnées, proxys PCM, cache de formes d’onde, [conversion multicanale](https://mrmybal.github.io/CyAudioCore/#/fr/sources/formats) et enregistrement en arrière-plan. `ReadAheadSource` suit les [modifications de la carte de temps](https://mrmybal.github.io/CyAudioCore/#/fr/sources/live-map) et intègre les modes `beats` et `texture` avec CyDSP 0.7.
 - **Transport et instruments** : lecture, pause, recherche, boucles, tempo, synthèse polyphonique et orchestration des voix CyDSP.
 - **Plugins** : CLAP principal, VST3/LV2/JSFX sur choix explicite ; paramètres, états, presets et éditeurs natifs. Veille automatique CLAP et effets VST3 compatibles ; politiques explicites pour les autres processeurs.
 - **Isolation** : scans et instances de plugins dans des processus séparés. Le mode pipelined ajoute un bloc ; le mode même cycle utilise `submit`/`collect`/`discard` avec un ordonnanceur applicatif.
@@ -49,7 +53,9 @@ Le [lecteur hors ligne](Documentation/Documentation.html#/fr/overview) s’ouvre
 
 ## Installation
 
-CyAudioCore demande CMake 3.24+, un compilateur C++20 et CyDSP 0.6.x ou 0.7.x. La compilation de référence sous Windows x64 utilise CyDSP 0.7.0 à la révision `1506065`. Le 27 décembre 2026, cette révision n’était pas encore dans le [dépôt public de CyDSP](https://github.com/MrMybal/CyDSP), dont la 0.4.7 n’est plus acceptée.
+Utilisez CMake 3.24+, un compilateur C++20 et les sources ou un paquet de CyDSP 0.6.x ou 0.7.x, à obtenir séparément. La compilation de référence sous Windows x64 utilise CyDSP 0.7.0 à la révision `1506065`.
+
+**Vous compilez depuis les dépôts publics ?** Le 27 décembre 2026, le [dépôt CyDSP](https://github.com/MrMybal/CyDSP) proposait encore la version 0.4.7. Si vous ne disposez que de cette version, associez [CyAudioCore `b53c654`](https://github.com/MrMybal/CyAudioCore/tree/b53c65467db4f815b2e036e92d937cb67f035e14) à [CyDSP `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8). Ces révisions précèdent les nouveaux services de jeu en direct et les derniers correctifs des codecs.
 
 Avec les paquets CyAudioCore et CyDSP installés dans le même préfixe, ajoutez ceci au `CMakeLists.txt` de votre application :
 
@@ -69,7 +75,7 @@ Fournissez le préfixe d’installation avec `CMAKE_PREFIX_PATH`. Vous pouvez au
 Les sources sont dans le [dépôt CyAudioCore](https://github.com/MrMybal/CyAudioCore). Fournissez séparément un checkout de [CyDSP](https://github.com/MrMybal/CyDSP). Cet exemple Windows utilise deux dossiers voisins :
 
 ```sh
-cmake -S . -B build/release -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_BUILD_PLUGIN_WORKER=ON
+cmake -S . -B build/release -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_BUILD_PLUGIN_WORKER=ON
 cmake --build build/release --config Release
 cmake --install build/release --config Release --prefix build/install
 ```
@@ -79,6 +85,8 @@ La configuration ne télécharge aucune dépendance. Les bibliothèques de produ
 | Option CMake | Défaut | Utilisation |
 | --- | --- | --- |
 | `CYAUDIOCORE_CYDSP_SOURCE_DIR` | Vide | Checkout CyDSP explicite ; sinon paquet installé |
+| `CYAUDIOCORE_CYDSP_SERIES` | `0.7;0.6` | Ordre de recherche des paquets CyDSP installés |
+| `CYAUDIOCORE_BUILD_LIVE_EXAMPLE` | OFF | Construit l’exemple `cyaudio_live_keyboard` sans périphérique |
 | `CYAUDIOCORE_WITH_PORTAUDIO` | OFF | Ajoute le fournisseur PortAudio à `Devices` |
 | `CYAUDIOCORE_BUILD_PLUGIN_WORKER` | OFF | Construit et installe l’exécutable `cyaudio_plugin_worker` |
 | `CYAUDIOCORE_ENABLE_INSIGHT` | OFF | Instrumente les implémentations avec une session CyInsightLib pilotée par l’application |

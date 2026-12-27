@@ -4,7 +4,7 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 11
+sourceRevision: 12
 parent: overview
 previous: overview
 next: quickstart
@@ -19,7 +19,7 @@ Après l’installation, suivez [Premier bloc audio](doc:quickstart) pour compil
 
 Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.6.x ou 0.7.x. Obtenez CyDSP séparément. La compilation de référence utilise CyDSP 0.7.0 à la révision `1506065`. Le 27 décembre 2026, cette révision n’était pas encore dans le [dépôt public de CyDSP](https://github.com/MrMybal/CyDSP), dont la 0.4.7 n’est plus acceptée.
 
-Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le compiler. Utilisez des en-têtes, des archives statiques, un runtime C++ et une architecture cible cohérents dans toute l’application.
+Choisissez la 0.7 pour les [modes intégrés beats et texture](doc:sources#stretch). Les deux séries prennent en charge les [formats de canaux nommés](doc:sources#formats). Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le compiler. Utilisez des en-têtes, des archives statiques, un runtime C++ et une architecture cible cohérents dans toute l’application.
 
 Le traçage optionnel demande CyInsightLib 0.1.1 ou ultérieur dans une installation commune. Activez `CYAUDIOCORE_ENABLE_INSIGHT` et `CYDSP_ENABLE_INSIGHT` lors de la compilation des archives ; l’application possède la session et collecte hors du callback audio. Les deux options sont désactivées par défaut. Lors d’une mise à jour, recompilez tous les modules instrumentés avec les mêmes en-têtes et archives du runtime.
 
@@ -30,13 +30,15 @@ CyDSP 0.3, 0.4 et 0.5 ne sont plus acceptés. Installez CyDSP 0.7, ou 0.6, puis 
 1. Recompilez CyDSP, par exemple à partir de la [révision de référence](doc:setup#requirements).
 2. Recompilez Core, toutes les bibliothèques qui implémentent `AudioSource` et l’application. L’ajout de la méthode virtuelle [setLoop](doc:sources#loops) modifie l’interface binaire. Les méthodes `setLoop` et `skipUnderrun` sont vides par défaut. Les sources qui n’utilisent aucune de ces notifications peuvent donc conserver leur code.
 3. Si vous hébergez des plugins, recompilez et remplacez [l’exécutable du worker](doc:plugins#load). Vérifiez que `PluginIsolationOptions::workerExecutable` pointe vers le nouveau binaire. Un worker compilé pour le protocole 4 est incompatible avec un hôte qui utilise le protocole 5.
+4. Recompilez les implémentations personnalisées de `SourceStretchProcessor` pour les nouvelles méthodes virtuelles `inputLookahead` et `reset`. Les deux ont une implémentation par défaut. Recompilez aussi les composants qui utilisent `ProcessEvent`, `SynthVoiceRenderer`, `SynthVoiceInfo`, `ReadAheadOptions`, `ImpulseLoadOptions` ou `Synthesizer::setSample`.
+5. Si vous utilisez `ProcessModule`, [déclarez les ports et adaptez les vues des blocs](doc:live#ports) avant de compiler. Vérifiez [l’ordre des canaux des fichiers multicanaux existants](doc:sources#formats) avant de les lire.
 
 ## Compiler les sources {#build}
 
 Depuis le dossier CyAudioCore, avec un checkout CyDSP voisin sous Windows x64 :
 
 ```sh
-cmake -S . -B build/release -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_BUILD_PLUGIN_WORKER=ON
+cmake -S . -B build/release -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_BUILD_PLUGIN_WORKER=ON
 cmake --build build/release --config Release
 cmake --install build/release --config Release --prefix build/install
 ```

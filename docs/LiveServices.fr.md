@@ -14,7 +14,7 @@ graves transposées vers une basse, bouton rotatif et tablette qui commandent le
 bouton de lecture.
 
 ```powershell
-cmake -S . -B build/live -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_BUILD_LIVE_EXAMPLE=ON
+cmake -S . -B build/live -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_BUILD_LIVE_EXAMPLE=ON
 ```
 
 ```powershell
@@ -282,7 +282,7 @@ Chaque suite vérifie aussi que les chemins audio n’allouent ni ne libèrent r
 publie des versions depuis un second thread pendant le rendu.
 
 ```powershell
-cmake -S . -B build/live-tests -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_BUILD_TESTS=ON -DCYAUDIOCORE_COMPILE_CHECKS=ON
+cmake -S . -B build/live-tests -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_BUILD_TESTS=ON -DCYAUDIOCORE_COMPILE_CHECKS=ON
 ```
 
 ```powershell
@@ -339,7 +339,7 @@ parcours transparent rend exactement les mêmes échantillons que la référence
   configurations. L’écart médian de temps est de −0,6 %, sous le bruit de mesure.
 
 ```powershell
-cmake -S . -B build/live-measures -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_BUILD_LIVE_MEASUREMENTS=ON
+cmake -S . -B build/live-measures -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_BUILD_LIVE_MEASUREMENTS=ON
 ```
 
 ```powershell

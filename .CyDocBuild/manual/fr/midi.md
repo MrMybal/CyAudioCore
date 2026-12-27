@@ -4,10 +4,10 @@ title: MIDI et instruments
 description: Collecter les événements horodatés et gérer les générations de connexion.
 section: Guides
 order: 4
-sourceRevision: 3
+sourceRevision: 4
 parent: overview
 previous: sources
-next: plugins
+next: live
 kind: guide
 ---
 
@@ -31,6 +31,8 @@ Utilisez `MidiInput`/`MidiOutput` pour les ports MIDI 1 bas niveau, ou `MidiConn
 `MidiConnection::generation()` identifie les époques de connexion. Après une déconnexion, les anciens événements sont écartés. Relâchez les notes maintenues quand l’état connecté ou la génération change ; attendre les note-off d’un port perdu peut laisser des voix bloquées. Sérialisez ouverture/fermeture/poll hors du thread audio.
 
 ## Jouer un instrument {#instruments}
+
+Pour modifier le routage pendant une note tenue, essayez l’[exemple de clavier en direct](doc:live#keyboard).
 
 Préparez `Synthesizer<float>` ou `Synthesizer<double>` avec fréquence, taille maximale de bloc, canaux et nombre de voix. Fournissez les événements MIDI/UMP à leur offset de frame. Configurez les ressources d’oscillateur, wavetable, échantillon ou rendu personnalisé avant utilisation et gardez les tables/données d’échantillon empruntées en vie. CyDSP traite générateurs, enveloppes et rendu numérique ; Core orchestre les voix et le comportement MIDI.
 

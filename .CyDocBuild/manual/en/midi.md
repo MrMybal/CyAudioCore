@@ -4,10 +4,10 @@ title: MIDI and instruments
 description: Collect timestamped events and manage connection generations.
 section: Guides
 order: 4
-revision: 3
+revision: 4
 parent: overview
 previous: sources
-next: plugins
+next: live
 kind: guide
 ---
 
@@ -31,6 +31,8 @@ Direct `MidiOutput::send` can block, especially for SysEx, and belongs on a work
 `MidiConnection::generation()` identifies connection epochs. After a disconnect, old-epoch events are discarded. Release held notes when the connected flag or generation changes; waiting for note-off messages from a lost port can leave stuck voices. Serialize open/close/poll outside the audio thread.
 
 ## Play an instrument {#instruments}
+
+To change the routing while a key is held, try the [live keyboard example](doc:live#keyboard).
 
 Prepare `Synthesizer<float>` or `Synthesizer<double>` with sample rate, maximum block size, channel count and voice capacity. Provide MIDI/UMP events at their frame offsets. Configure oscillator, wavetable, sample or custom rendering resources before use and keep borrowed tables/sample data alive. CyDSP handles the numerical generators, envelopes and sample rendering; Core orchestrates voices and MIDI behavior.
 

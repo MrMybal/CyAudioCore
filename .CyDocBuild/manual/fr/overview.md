@@ -4,7 +4,7 @@ title: CyAudioCore
 description: Choisir les services de votre application audio.
 section: Guides
 order: 0
-sourceRevision: 4
+sourceRevision: 5
 previous:
 next: setup
 kind: guide
@@ -18,7 +18,7 @@ CyAudioCore 0.2.1 est une bibliothèque C++20 pour les moteurs audio, stations d
 {"type":"flow","title":"Responsabilités des bibliothèques","nodes":[{"id":"app","label":"Application","x":0,"y":0},{"id":"core","label":"Services CyAudioCore","x":260,"y":0},{"id":"dsp","label":"Traitements CyDSP","x":520,"y":0}],"edges":[{"from":"app","to":"core"},{"from":"core","to":"dsp"}],"description":"L’application possède l’interface et l’ordonnanceur. CyAudioCore organise les services audio et appelle les API publiques de CyDSP pour le calcul."}
 ```
 
-Cette version est **en développement** et distribuée sous forme de sources. Compilez des archives statiques correspondant à l’ABI de votre application. La couverture d’exécution actuelle de Core porte sur Windows x64 ; les périphériques matériels et plugins installés doivent être évalués dans votre application. Cette couverture ne valide pas les autres cibles desktop et mobiles.
+Cette version est **en développement** et distribuée sous forme de sources. Vérifiez les [prérequis de CyDSP](doc:setup#requirements) avant la compilation. Utilisez des archives statiques correspondant à l’ABI de votre application et évaluez vos périphériques et plugins sur le système cible.
 
 ## Choisir un point de départ {#start}
 
@@ -27,6 +27,8 @@ Cette version est **en développement** et distribuée sous forme de sources. Co
 | Premier projet C++ | [Compiler et lier](doc:setup) → [Premier bloc audio](doc:quickstart) → [Connecter l’audio](doc:audio) |
 | Lecteur ou enregistreur | [Fichiers et sources](doc:sources) → [Propriété des ressources](doc:lifecycle#owners) |
 | MIDI et instruments | [Connecter le MIDI](doc:midi) → [Relâcher les voix à la reconnexion](doc:midi#reconnect) |
+| Jeu en direct | [Essayer le clavier](doc:live#keyboard) → [Remplacer un effet à plusieurs ports](doc:live#ports) |
+| Plusieurs appareils ou de nombreux clips | [Relier des canaux virtuels](doc:audio#virtual) → [Partager les threads de lecture](doc:sources#shared) → [Modifier une carte de temps](doc:sources#live-map) |
 | Hôte de plugins | [Charger un plugin](doc:plugins#load) → [Contrats CLAP](doc:clap) → [Ordonnancer les workers](doc:workers) |
 | Référence de l’API publique | [Modules et buffers](doc:api) → [Durées de vie et erreurs](doc:lifecycle) |
 | Erreur ou absence de son | [Dépannage par symptôme](doc:troubleshooting) |

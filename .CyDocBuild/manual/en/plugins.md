@@ -4,8 +4,8 @@ title: Host plugins
 description: Load CLAP and select the plugin lifecycle.
 section: Plugins
 order: 5
-revision: 4
-previous: midi
+revision: 5
+previous: live
 next: clap
 kind: guide
 ---

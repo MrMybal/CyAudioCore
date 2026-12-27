@@ -4,7 +4,7 @@ title: Public modules and buffers
 description: Find the public headers and common audio conventions.
 section: Reference
 order: 8
-revision: 3
+revision: 4
 previous: overview
 next: lifecycle
 kind: guide
@@ -17,10 +17,10 @@ Public headers live under `include/cyaudio` and declarations use namespace `cyau
 | CMake target | Role |
 | --- | --- |
 | `CyAudioCore::CyAudioCore` | Interface aggregate of the configured static modules |
-| `CyAudioCore::Core` | MIDI protocols, synthesis orchestration, memory sources and transport |
+| `CyAudioCore::Core` | MIDI, synthesis, memory sources, transport, [live routing and replaceable modules](doc:live), parallel rendering |
 | `CyAudioCore::Files` | Codecs, metadata, PCM proxies, waveforms and instrument assets |
-| `CyAudioCore::Devices` | Audio/MIDI devices and connection managers |
-| `CyAudioCore::Sources` | Read-ahead, stretching integration and background recording; requires Files |
+| `CyAudioCore::Devices` | Audio/MIDI devices, connection managers and [virtual channels](doc:audio#virtual) |
+| `CyAudioCore::Sources` | Read-ahead, time maps, stretching, background recording and [shared file workers](doc:sources#shared). Requires Files. |
 | `CyAudioCore::Plugins` | CLAP/VST3/LV2/JSFX hosting and separate-process workers |
 
 The aggregate is an INTERFACE target, not a new combined binary archive. The installed package resolves its CyDSP and platform dependencies through CMake. Native plugin/device SDK types stay private.
@@ -36,6 +36,13 @@ Prepare with a positive sample rate, channel count and maximum block size. Respe
 | Header | Main interfaces |
 | --- | --- |
 | `cyaudio/core/DspTypes.h` | Shared CyDSP types and buffer/layout aliases |
+| `cyaudio/core/AudioPort.h` | `AudioPort`, `ChannelFormat`, `channelFormatFor` |
+| `cyaudio/midi/ProcessEvent.h` | `ProcessEvent`, `ProcessEventBuffer` |
+| `cyaudio/midi/MidiInputBank.h` | [`MidiInputBank`](doc:live#routing) |
+| `cyaudio/midi/EventRouter.h` | `EventRouter`, `EventRouterCounters` |
+| `cyaudio/control/Control.h` | `ControlOutbox`, `ControlFeedback` |
+| `cyaudio/modules/ProcessModule.h` | [`ProcessModuleHost`, `ProcessModuleOptions`, `ProcessView`](doc:live#ports) |
+| `cyaudio/synthesis/VoiceModule.h` | `VoiceModuleHost` |
 | `cyaudio/io/AudioDeviceManager.h` | `AudioDeviceManager`, reconnection and driver contracts |
 | `cyaudio/io/AudioFile.h` | `AudioFileReader`, `AudioFileWriter`, format capabilities |
 | `cyaudio/sources/AudioTransport.h` | `AudioTransport`, commands, tempo and position |

@@ -4,8 +4,8 @@ title: Héberger des plugins
 description: Charger CLAP et choisir le cycle de vie du plugin.
 section: Plugins
 order: 5
-sourceRevision: 4
-previous: midi
+sourceRevision: 5
+previous: live
 next: clap
 kind: guide
 ---

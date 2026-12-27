@@ -4,7 +4,7 @@ title: Raccorder l’audio
 description: Choisir le fournisseur, le backend et le callback préparé.
 section: Guides
 order: 2
-sourceRevision: 2
+sourceRevision: 3
 parent: overview
 previous: quickstart
 next: sources
@@ -60,3 +60,14 @@ Les identifiants sont propres au fournisseur. Conservez les IDs miniaudio. Un in
 Utilisez `AudioCallbackContext` et la génération du flux pour relier frames et horodatages. Une nouvelle génération repart à zéro pour les frames. Les valeurs temporelles portent un drapeau `valid` et une source de mesure ; les structures de capacités indiquent quels champs sont connus. Préservez les valeurs inconnues. Ne réinterprétez pas une horloge de backend comme une date `steady_clock` et ne déduisez pas des formats natifs à partir de réglages suggérés.
 
 Arrêtez/fermez depuis le propriétaire de contrôle avant de détruire l’état emprunté par le callback. Voir les [durées de vie et erreurs](doc:lifecycle).
+
+## Relier plusieurs appareils à des canaux virtuels {#virtual}
+
+Liez `CyAudioCore::Devices` et utilisez `VirtualAudioIo` si votre moteur doit recevoir un seul callback pour des appareils dotés d’horloges indépendantes. Par exemple, une interface à 48 kHz peut piloter le rendu pendant qu’un microphone à 44,1 kHz alimente une entrée virtuelle distincte.
+
+1. Appareils arrêtés, appelez `prepare` avec la fréquence virtuelle, le nombre de canaux, la taille maximale des blocs et la fonction de rendu. Attribuez à chaque appareil un numéro stable dans votre application. Avant de le démarrer, appelez `attach` avec ce numéro et le format réel du flux.
+2. Passez les deux tables de routage à `setLinks`. Chaque `IoLink` précise le numéro de l’appareil, son canal, le canal virtuel et le gain. Les liaisons vers un même canal s’additionnent. Vous pouvez remplacer les deux tables en cours de lecture. Les changements s’appliquent progressivement sur `rampFrames` trames.
+3. Choisissez l’horloge avec `setClock`. Pour chaque appareil, passez `VirtualAudioIo::deviceCallback` et `io.port(device)` à `AudioDevice::openWithContext`. Les autres appareils sont rééchantillonnés pour suivre l’horloge. Consultez `status(device)` pour surveiller la dérive, la latence et les ruptures de flux.
+4. Après le retour de `AudioDevice::stop` ou `close`, appelez `detach` sur le thread de contrôle. Arrêtez tous les appareils avant de détruire l’objet d’entrées-sorties virtuelles.
+
+Si l’appareil qui fournit l’horloge cesse d’envoyer des callbacks, un autre appareil actif prend le relais après `lossSeconds` (50 ms par défaut). Une coupure est possible si sa réserve est trop courte. Il conserve l’horloge jusqu’au prochain `setClock`. Sans aucun callback, le rendu s’arrête.

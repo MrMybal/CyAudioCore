@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 8
+revision: 9
 parent: overview
 previous: audio
 next: midi
@@ -24,6 +24,8 @@ A FLAC frame with fewer channels than the header declares also returns `Status::
 For chained Ogg Vorbis files, size the output block for the first stream. A later mono stream plays on both stereo channels. If the first stream is mono, a later stereo stream contributes its left channel.
 
 On Windows, the Media Foundation reader decodes from the beginning of the open file for backward reads of AAC, M4A and WMA. For frequent seeks during editing, use a PCM proxy to avoid repeated decoding.
+
+A failed FLAC or Ogg Vorbis write returns `Status::io_error`. Check the result of `close` even when every block succeeded. A stream can still fail while the encoder finalizes the file.
 
 ## Prepare file playback {#playback}
 
@@ -92,11 +94,13 @@ cyaudio::Status prepareClip(const std::filesystem::path& path,
 
 `cue` keeps the beginning in memory, so a clip starts at once while its file opens; `cued()` tells when it is ready. Call `preload` before a known start, and `rest` from the reader once the sound has stopped: it gives the pages back and closes the file. `StreamServiceOptions::memoryLimit` bounds pages, kept beginnings and queues, but not what codecs and the stretch allocate for themselves. Pass the service as the last argument of `BackgroundRecorder::prepare` to record with the same threads.
 
+Call `preload` on the control thread while the reader is idle. If `rest()` returns `Status::update_queue_full`, retry it on a later consumer pass. The worker has not received the request to close the file. Avoid spinning in the callback.
+
 ## Change the time map during playback {#live-map}
 
 `setTimeMap(points)` replaces the time map from the control thread while the source plays. The old map plays until the new one is ready, then a short fade joins them. `setTimeMap(points, frame)` waits for the playback to reach that frame. Only the last map waits, and a seek always plays it.
 
-The source must be prepared with a mode that follows a map, otherwise the call returns `unsupported_format`. A refused map changes nothing. `info().frames` gives the new length as soon as the map is accepted.
+Prepare the source with a [mode](doc:sources#stretch) that follows a map or the call returns `unsupported_format`. A rejected map leaves playback unchanged. After a successful call, read `info().frames` again. If the clip is now shorter than the end of the loop, set [new loop bounds](doc:sources#loops) or the loop will stop repeating.
 
 ## Record without callback I/O {#recording}
 
@@ -116,7 +120,7 @@ The `ReadAheadSource` worker reads and decodes the file. The transport consumes 
 
 ## Convert channel formats {#formats}
 
-`ReadAheadSource` and `Synthesizer::setSample` convert a sound whose channel count differs from the output. Every speaker keeps being heard: in stereo, the center of a 5.1 file goes to both sides at −3 dB, each surround goes to its own side at −3 dB, and the LFE is dropped.
+`ReadAheadSource` and `Synthesizer::setSample` convert a sound when the output channel count differs. In a 5.1 to stereo mix, the center goes to both sides at −3 dB and each surround goes to its own side at −3 dB. The mix omits the LFE channel.
 
 A file only gives a channel count, so CyAudioCore deduces the format from it, with `channelFormatFor`:
 
@@ -142,3 +146,5 @@ cyaudio::ReadAheadOptions stemOptions() {
 A seven-channel FLAC or Ogg Vorbis file is a 6.1, which has no named format: read it as `discrete`, or without changing its channel count. A mono file goes to the left and right channels of a surround output only.
 
 Files always give and take channels in the order of a WAV file: left, right, center, LFE, backs, sides. The library reorders Ogg Vorbis files, and CAF, AIFF and AIFC files that carry an Apple channel layout.
+
+**Upgrading an existing project?** Re-export Ogg Vorbis files with 3 channels or at least 5 channels that an earlier CyAudioCore wrote. Start from the original audio. Regenerate PCM proxies and waveform caches for affected Ogg Vorbis, CAF, AIFF and AIFC files so that cached audio and previews follow the corrected order.

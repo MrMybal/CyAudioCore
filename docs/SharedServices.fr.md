@@ -61,7 +61,7 @@ source.preload(0, 2.0); // Ouvre le fichier : lecture prévue dans deux secondes
 | `cued()` | Contrôle | Le passage est prêt, avec la dernière carte de temps |
 | `uncue()` | Contrôle | Rend cette mémoire |
 | `preload(first, secondes)` | Contrôle, lecteur au repos | Ouvre le fichier et lit d’avance, selon l’urgence donnée |
-| `rest()` | Lecteur, son arrêté | Rend les pages et ferme le fichier |
+| `rest()` | Lecteur, son arrêté | Rend les pages et demande la fermeture du fichier. Si le résultat est `update_queue_full`, réessayer lors d’un prochain passage du lecteur |
 
 - **Fichiers** : ils ne sont ouverts qu’autour de la lecture. Sous Windows, le runtime C accepte 512 fichiers ouverts à la fois ; au-delà d’environ 500 sources lues ensemble, relevez cette limite avec `_setmaxstdio`. Sous Linux, `start` prépare la table des fichiers ouverts du processus pour `maximumStreams` sources, dans la limite de `ulimit -n` : l’agrandir pendant la lecture bloquerait les threads du service pendant 30 ms ou plus. Si vous relevez cette limite, faites-le avant `start`.
 - **Fichiers compressés** : le décodeur est rouvert à chaque lancement. Gardez un début plus long avec `cue`.
@@ -150,7 +150,7 @@ Ryzen 9 7900X (12 cœurs), Windows 10, Release, 48 kHz, 27 décembre 2026. Trois
 Quand 200 clips sautent dans la même trame, le dernier servi attend donc un peu plus longtemps avec le service.
 
 ```powershell
-cmake -S . -B build/service-measures -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_BUILD_SERVICE_MEASUREMENTS=ON
+cmake -S . -B build/service-measures -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_BUILD_SERVICE_MEASUREMENTS=ON
 ```
 
 ```powershell

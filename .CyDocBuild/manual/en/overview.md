@@ -4,7 +4,7 @@ title: CyAudioCore
 description: Choose the services for your audio application.
 section: Guides
 order: 0
-revision: 4
+revision: 5
 previous:
 next: setup
 kind: guide
@@ -18,7 +18,7 @@ CyAudioCore 0.2.1 is a C++20 library for audio engines, workstations and music a
 {"type":"flow","title":"Library responsibilities","nodes":[{"id":"app","label":"Application","x":0,"y":0},{"id":"core","label":"CyAudioCore services","x":260,"y":0},{"id":"dsp","label":"CyDSP processing","x":520,"y":0}],"edges":[{"from":"app","to":"core"},{"from":"core","to":"dsp"}],"description":"The application owns its interface and scheduler. CyAudioCore organizes audio services and calls public CyDSP APIs for numerical processing."}
 ```
 
-This version is **in development** and is distributed as source. Build matching static archives for your application's ABI. Current Core runtime coverage is Windows x64; hardware devices and arbitrary installed plugins need evaluation in your application. Other desktop and mobile targets are not established by that coverage.
+This version is **in development** and distributed as source. Check the [CyDSP requirements](doc:setup#requirements) before building. Use matching static archives for your application’s ABI and evaluate your devices and plugins on your target system.
 
 ## Choose a starting point {#start}
 
@@ -27,6 +27,8 @@ This version is **in development** and is distributed as source. Build matching 
 | First C++ project | [Build and link](doc:setup) → [First audio block](doc:quickstart) → [Connect audio](doc:audio) |
 | Player or recorder | [Files and sources](doc:sources) → [Resource ownership](doc:lifecycle#owners) |
 | MIDI and instruments | [Connect MIDI](doc:midi) → [Release voices on reconnect](doc:midi#reconnect) |
+| Live performance | [Try the keyboard](doc:live#keyboard) → [Replace a multi-port effect](doc:live#ports) |
+| Several devices or many clips | [Route virtual channels](doc:audio#virtual) → [Share file workers](doc:sources#shared) → [Edit a time map](doc:sources#live-map) |
 | Plugin host | [Load a plugin](doc:plugins#load) → [CLAP contracts](doc:clap) → [Schedule workers](doc:workers) |
 | Public API reference | [Modules and buffers](doc:api) → [Lifetimes and failures](doc:lifecycle) |
 | Error or missing sound | [Troubleshooting by symptom](doc:troubleshooting) |

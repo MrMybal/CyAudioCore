@@ -6,6 +6,8 @@ CyAudioCore provides audio services and uses the public CyDSP API for numerical 
 
 ## Unreleased
 
+- When a file worker falls behind, `ReadAheadSource` can still start a clip from its in-memory cue. If `rest()` returns `update_queue_full`, retry it later to let the worker close the file. On Linux, `StreamService::start` reserves space for file descriptors up to the process limit to reduce stalls during playback.
+
 - Several audio ports: a `ProcessModule` announces its inputs and outputs, each with an id and a channel format. The host tells it which inputs are connected and silent, and keeps two versions of different latency aligned while they fade. **Breaking:** `ProcessView::input` and `output` become `inputs[i].audio` and `outputs[i].audio`, a module must announce its ports, and `ProcessModuleHost::prepare` takes `ProcessModuleOptions`. [Guide](docs/LiveServices.fr.md#effets-à-plusieurs-ports-audio)
 - `ProcessEvent` has a new last member, `ramp`, the duration of a parameter ramp: rebuild Core and its consumers together. `CyAudioCore::Core` now needs the system thread library.
 - Shared threads: `RenderCrew` shares the tasks of an audio block between a few threads, and `StreamService` reads and writes any number of files with a few threads. Without them, each source and recorder still has its own thread. [Guide, limits and measurements](docs/SharedServices.fr.md)
@@ -15,7 +17,7 @@ CyAudioCore provides audio services and uses the public CyDSP API for numerical 
 - Ogg Vorbis files: a short file, whose sound fits in one Ogg page, could not be read from most positions and returned `io_error`.
 - `beats` and `texture` are now built-in modes of `ReadAheadSource`, with CyDSP 0.7 or later. They follow speed and pitch curves, and `setTimeMap` during playback. With CyDSP 0.6, `sourceStretchCapabilities` announces them as unavailable. `makeClipStretch` gives the same processor to a host with its own reader. [Guide](docs/DawIntegration.md#integration-report-remediation)
 - `SourceStretchProcessor` has two new virtual methods, `inputLookahead` and `reset`, with a default: rebuild Core and its consumers together. Existing source code compiles unchanged.
-- `VirtualAudioIo` joins several devices, each with its own clock, to virtual channels. Links change during playback and a lost device does not disturb the others.
+- `VirtualAudioIo` connects devices with independent clocks to virtual channels. Links can change during playback. If the clock device disconnects, another running device takes over after the loss timeout. A short gap is possible with the default buffer reserve. [Clock selection and routing](https://mrmybal.github.io/CyAudioCore/#/en/audio/virtual)
 - Live playing: `CyAudioCore::Core` alone now takes notes and controls from input ports to sound. Typed events keep their port, connection, group, channel, precision and note identity; a router releases the notes really played, on the destination that played them; commands and feedback cross threads without echo or loop. [Guide, limits and measurements](docs/LiveServices.fr.md)
 - Hot replacement: event rules, effects and voice programs prepared off the audio thread can be swapped at a block boundary while notes sound. A refused version leaves the current one playing. `Synthesizer::setRenderer` keeps refusing a change while voices are active.
 - Synthesizer: voice renderers may be stereo, and `processEvents` accepts typed events. Existing mono renderers give the same samples.

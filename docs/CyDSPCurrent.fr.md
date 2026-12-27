@@ -51,7 +51,7 @@ Pour reproduire ces contrôles avec un dossier CyDSP voisin à la révision indi
 exécutez les commandes suivantes depuis la racine de CyAudioCore sous Windows x64.
 
 ```sh
-cmake -S . -B build/check-dsp -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_COMPILE_CHECKS=ON -DCYAUDIOCORE_BUILD_TESTS=ON
+cmake -S . -B build/check-dsp -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_COMPILE_CHECKS=ON -DCYAUDIOCORE_BUILD_TESTS=ON
 cmake --build build/check-dsp --config Release
 ctest --test-dir build/check-dsp -C Release --output-on-failure
 python scripts/validate_dsp_package.py --build-dir build/check-dsp --cydsp-source ../CyDSP --require-prepared-optimizations --require-adsr-progress

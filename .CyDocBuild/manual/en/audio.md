@@ -4,7 +4,7 @@ title: Connect audio
 description: Select a provider, backend and prepared callback.
 section: Guides
 order: 2
-revision: 2
+revision: 3
 parent: overview
 previous: quickstart
 next: sources
@@ -60,3 +60,14 @@ Device identifiers are provider-specific. Preserve miniaudio IDs. A PortAudio en
 Use `AudioCallbackContext` and the stream generation to relate frames and timestamps. A new stream generation restarts frame numbering. Timing values carry a `valid` flag and a measurement source; capability structures identify which fields are known. Preserve unknown values. Do not reinterpret a backend clock as a `steady_clock` date or infer native formats from a list of suggested settings.
 
 Stop/close on the control owner before destroying borrowed callback state. See [lifetimes and failures](doc:lifecycle).
+
+## Route several devices to virtual channels {#virtual}
+
+Link `CyAudioCore::Devices` and use `VirtualAudioIo` when your engine needs one callback for devices with independent clocks. For example, a 48 kHz interface can drive the render clock while a 44.1 kHz microphone supplies a separate virtual input.
+
+1. With devices stopped, call `prepare` with the virtual sample rate, channel counts, maximum block size and render callback. Assign each device a stable number in your application. Before starting it, call `attach` with that number and its actual stream format.
+2. Pass both routing tables to `setLinks`. Each `IoLink` specifies the device number, device channel, virtual channel and gain. Multiple links to one channel add together. You can replace both tables during playback. Changes ramp over `rampFrames`.
+3. Select the clock with `setClock`. For each device, pass `VirtualAudioIo::deviceCallback` and `io.port(device)` to `AudioDevice::openWithContext`. Other devices are resampled to follow the clock. Inspect `status(device)` for drift, latency and underruns.
+4. After `AudioDevice::stop` or `close` returns, call `detach` on the control thread. Stop all devices before destroying the virtual I/O object.
+
+If the clock device stops sending callbacks, another running device takes over after `lossSeconds` (50 ms by default). A gap is possible if its reserve is too short. It keeps the clock until the next `setClock`. Without any callbacks, rendering stops.

@@ -8,7 +8,7 @@ et `AudioDeviceManager`. Aucun type de leurs SDK ne figure dans les headers publ
 ## Compilation
 
 ```sh
-cmake -S . -B build/pa -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCYAUDIOCORE_WITH_PORTAUDIO=ON
+cmake -S . -B build/pa "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCYAUDIOCORE_WITH_PORTAUDIO=ON
 cmake --build build/pa --config Release
 cmake --install build/pa --config Release --prefix build/install-pa
 ```

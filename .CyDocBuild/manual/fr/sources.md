@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 8
+sourceRevision: 9
 parent: overview
 previous: audio
 next: midi
@@ -24,6 +24,8 @@ La lecture d’une trame FLAC qui contient moins de canaux que l’en-tête ne l
 Pour un fichier Ogg Vorbis composé de plusieurs flux enchaînés, dimensionnez le bloc de sortie selon le premier flux. Après un premier flux stéréo, un flux mono se joue sur les deux canaux. Si le premier flux est mono, le lecteur conserve le canal gauche des flux stéréo suivants.
 
 Sous Windows, le lecteur Media Foundation reprend le décodage au début du fichier déjà ouvert lors d’un retour en arrière en AAC, M4A ou WMA. Pour des déplacements fréquents en cours de montage, utilisez un proxy PCM afin d’éviter les décodages répétés.
+
+Un échec d’écriture en FLAC ou Ogg Vorbis renvoie `Status::io_error`. Vérifiez le résultat de `close` même si tous les blocs ont été écrits. Le flux peut encore échouer lors de la finalisation du fichier.
 
 ## Préparer la lecture d’un fichier {#playback}
 
@@ -92,11 +94,13 @@ cyaudio::Status prepareClip(const std::filesystem::path& path,
 
 `cue` garde le début en mémoire : un clip part tout de suite, pendant que son fichier s’ouvre. `cued()` indique quand il est prêt. Appelez `preload` avant un départ prévu, et `rest` depuis le lecteur une fois le son arrêté : il rend les pages et ferme le fichier. `StreamServiceOptions::memoryLimit` borne les pages, les débuts gardés et les files, mais pas la mémoire que les codecs et le stretching réservent pour eux-mêmes. Donnez le service en dernier argument de `BackgroundRecorder::prepare` pour enregistrer avec les mêmes threads.
 
+Appelez `preload` sur le thread de contrôle quand le lecteur est au repos. Si `rest()` renvoie `Status::update_queue_full`, réessayez lors d’un prochain passage du lecteur. Le thread de lecture n’a pas reçu la demande de fermeture du fichier. Évitez toute boucle d’attente dans le callback.
+
 ## Changer la carte de temps pendant la lecture {#live-map}
 
 `setTimeMap(points)` remplace la carte de temps depuis le thread de contrôle, pendant que la source joue. L’ancienne carte joue jusqu’à ce que la nouvelle soit prête, puis un court fondu les relie. `setTimeMap(points, frame)` attend que la lecture atteigne cette trame. Seule la dernière carte attend, et un saut la joue toujours.
 
-La source doit être préparée avec un mode qui suit une carte, sinon l’appel renvoie `unsupported_format`. Une carte refusée ne change rien. `info().frames` donne la nouvelle longueur dès que la carte est acceptée.
+Préparez la source avec un [mode](doc:sources#stretch) qui suit une carte, sinon l’appel renvoie `unsupported_format`. Une carte refusée ne change rien. Après un appel réussi, relisez `info().frames`. Si le clip s’arrête désormais avant la fin de la boucle, définissez de [nouvelles bornes](doc:sources#loops) pour que la boucle continue de se répéter.
 
 ## Enregistrer sans accès fichier dans le callback {#recording}
 
@@ -116,7 +120,7 @@ Le worker de `ReadAheadSource` lit et décode le fichier. Le transport consomme 
 
 ## Convertir les formats de canaux {#formats}
 
-`ReadAheadSource` et `Synthesizer::setSample` convertissent un son qui n’a pas autant de canaux que la sortie. Chaque enceinte reste audible : en stéréo, le centre d’un fichier 5.1 va des deux côtés à −3 dB, chaque arrière va de son côté à −3 dB, et le LFE est retiré.
+`ReadAheadSource` et `Synthesizer::setSample` convertissent un son quand le nombre de canaux change. Lors du passage de 5.1 à stéréo, le centre va des deux côtés à −3 dB et chaque canal surround rejoint son côté à −3 dB. Le mixage exclut le canal LFE.
 
 Un fichier ne donne que son nombre de canaux. CyAudioCore en déduit le format avec `channelFormatFor` :
 
@@ -142,3 +146,5 @@ cyaudio::ReadAheadOptions stemOptions() {
 Un fichier FLAC ou Ogg Vorbis à sept canaux est un 6.1, qui n’a pas de format nommé : lisez-le en `discrete`, ou sans changer son nombre de canaux. Un fichier mono va seulement à gauche et à droite d’une sortie surround.
 
 Les fichiers donnent et reçoivent toujours les canaux dans l’ordre d’un fichier WAV : gauche, droite, centre, LFE, arrières, côtés. La bibliothèque remet dans cet ordre les fichiers Ogg Vorbis, et les fichiers CAF, AIFF et AIFC qui portent une disposition de canaux d’Apple.
+
+**Vous reprenez un projet existant ?** Refaites les exports Ogg Vorbis à 3 canaux ou à 5 canaux et plus produits par une ancienne version de CyAudioCore. Repartez des sources audio d’origine. Régénérez les proxys PCM et les caches de formes d’onde des fichiers Ogg Vorbis, CAF, AIFF et AIFC concernés pour qu’ils respectent le nouvel ordre des canaux.

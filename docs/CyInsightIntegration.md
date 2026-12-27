@@ -36,7 +36,7 @@ Depuis un checkout CyAudioCore voisin de CyDSP, avec un package CyInsightLib
 compatible déjà installé :
 
 ```powershell
-cmake -S . -B build/insight -G "Visual Studio 17 2022" -A x64 -DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP -DCMAKE_PREFIX_PATH=D:/deps/cyinsight -DCYAUDIOCORE_ENABLE_INSIGHT=ON -DCYDSP_ENABLE_INSIGHT=ON -DCYAUDIOCORE_BUILD_INSIGHT_EXAMPLE=ON
+cmake -S . -B build/insight -G "Visual Studio 17 2022" -A x64 "-DCYAUDIOCORE_CYDSP_SOURCE_DIR=../CyDSP" -DCMAKE_PREFIX_PATH=D:/deps/cyinsight -DCYAUDIOCORE_ENABLE_INSIGHT=ON -DCYDSP_ENABLE_INSIGHT=ON -DCYAUDIOCORE_BUILD_INSIGHT_EXAMPLE=ON
 cmake --build build/insight --config Release
 ```
 
