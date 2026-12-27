@@ -355,7 +355,7 @@ build/live-measures/Release/cyaudio_live_measurements.exe
 | CyDSP | Fourni par | Vérifié |
 | --- | --- | --- |
 | 0.6.0, `dfc5c8d` | Sources | Bibliothèque complète : 40 suites |
-| 0.7.0, `1506065` | Sources | Bibliothèque complète : 40 suites. Avant l’ajout de `beats` et `texture` : paquet installé et déplacé, et 31 suites sous Linux x64 sans Plugins |
+| 0.7.0, `1506065` | Sources | Bibliothèque complète : 40 suites, aussi avec AddressSanitizer ; paquet installé et déplacé. Linux x64 sans Plugins : 32 suites |
 
 Ces résultats datent du 27 décembre 2026. À cette date, le dépôt public de CyDSP contenait encore la
 0.4.7. Les séries 0.3, 0.4 et 0.5 ne sont plus acceptées : elles n’ont pas les dispositions de canaux

@@ -16,9 +16,9 @@ de `ReadAheadSource`. Avec la 0.6, ces deux modes sont annoncés comme indisponi
 change pas.
 
 - **Windows x64 Release** : 40 suites sur 40 avec la 0.7.0, et 40 sur 40 avec la 0.6.0 (`dfc5c8d`).
-- **Avant la réunion avec `beats` et `texture`** : paquet installé, déplacé, puis utilisé par un
-  projet séparé ; suites passées sous AddressSanitizer avec la 0.7.0.
-- **Linux x64** (WSL 2, GCC 13.3), sans Plugins : 31 suites avec la 0.7.0, avant cette réunion.
+  Avec la 0.7.0, les 40 suites passent aussi sous AddressSanitizer. Le paquet a été installé,
+  déplacé, puis utilisé par un projet séparé.
+- **Linux x64** (WSL 2, GCC 13.3), sans Plugins : 32 suites sur 32 avec la 0.7.0.
 - **Versions refusées** : un paquet 0.5 ou 0.8, et un dossier de sources 0.5.
 
 ## Validation du 26 décembre 2026

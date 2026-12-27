@@ -96,8 +96,8 @@ Dans ses tests, `host.prepare` doit recevoir les ports, et `ProcessView` se remp
 | Configuration | Résultat |
 | --- | --- |
 | Windows x64, MSVC 19.40, CyDSP 0.6.0 (`dfc5c8d`) | 40 suites sur 40 |
-| Windows x64, CyDSP 0.7.0 (`1506065`) | 40 suites sur 40. Avant la réunion des deux parties du besoin 8 : AddressSanitizer, et paquet installé, déplacé et utilisé par un projet séparé |
-| Linux x64 sous WSL 2, GCC 13.3, CyDSP 0.7.0, sans Plugins | 31 suites sur 31, avant la réunion des deux parties du besoin 8 |
+| Windows x64, CyDSP 0.7.0 (`1506065`) | 40 suites sur 40, aussi avec AddressSanitizer ; paquet installé, déplacé et utilisé par un projet séparé |
+| Linux x64 sous WSL 2, GCC 13.3, CyDSP 0.7.0, sans Plugins | 32 suites sur 32 |
 | Linux x64, ThreadSanitizer, CyDSP 0.5.0, avant les formats nommés | Aucun accès concurrent dans `renderCrew`, `streamService`, `liveTimeMap` et `virtualIo` |
 
 Avec la 0.6, `clipModes` vérifie seulement que `beats` et `texture` sont annoncés comme indisponibles et refusés sans perdre la source en place.
