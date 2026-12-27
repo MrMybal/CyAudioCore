@@ -16,10 +16,11 @@
 //   WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 //   CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 //
-//   CyAudioCore change to the upstream file (third_party/licenses/choc.txt), marked
+//   CyAudioCore changes to the upstream file (third_party/licenses/choc.txt), each marked
 //   "CyAudioCore:" below:
 //    - OggReader::fillCache reads only the channels that the current link of a chained stream
-//      has, when there are fewer than in the first link.
+//      has, when there are fewer than in the first link;
+//    - the OggWriter destructor frees the encoder after a failed write too.
 
 #ifndef CHOC_AUDIOFILEFORMAT_OGG_HEADER_INCLUDED
 #define CHOC_AUDIOFILEFORMAT_OGG_HEADER_INCLUDED
@@ -59695,6 +59696,7 @@ struct OggAudioFileFormat<supportWriting>::Implementation
                     writePage();
 
                 initialised = true;
+                encoderAllocated = true;
             }
         }
 
@@ -59704,7 +59706,11 @@ struct OggAudioFileFormat<supportWriting>::Implementation
             {
                 vorbis_analysis_wrote (std::addressof (dspState), 0);
                 flush();
+            }
 
+            // CyAudioCore: a failed write resets "initialised", but the encoder still has to be freed.
+            if (encoderAllocated)
+            {
                 ogg_stream_clear (std::addressof (streamState));
                 vorbis_block_clear (std::addressof (block));
                 vorbis_dsp_clear (std::addressof (dspState));
@@ -59834,6 +59840,7 @@ struct OggAudioFileFormat<supportWriting>::Implementation
         std::shared_ptr<std::ostream> stream;
         AudioFileProperties properties;
         bool initialised = false;
+        bool encoderAllocated = false; // CyAudioCore: see the destructor.
 
         oggvorbis::vorbis_info vorbisInfo;
         oggvorbis::vorbis_comment vorbisComment;
