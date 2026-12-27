@@ -70,7 +70,7 @@ void manySources() {
     std::vector<std::uint64_t> frame(playing);
     for (std::size_t i = 0; i < playing; ++i)
         frame[i] = start(i * 5);
-    Pace pace(48000);
+    Pace pace(48000 * paceFactor);
     std::size_t missing = 0, opened = 0;
     for (unsigned turn = 0; turn < 48000 * 3 / 2 / block; ++turn) {
         for (std::size_t i = 0; i < playing; ++i) {

@@ -148,6 +148,19 @@ template <class Condition> bool eventually(Condition&& condition, unsigned secon
     }
     return true;
 }
+// A race detector makes everything some ten times slower: real time is then out of reach.
+#if defined(__SANITIZE_THREAD__)
+#define CYAUDIO_TEST_RACE_DETECTOR 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define CYAUDIO_TEST_RACE_DETECTOR 1
+#endif
+#endif
+#if defined(CYAUDIO_TEST_RACE_DETECTOR)
+constexpr double paceFactor = .125;
+#else
+constexpr double paceFactor = 1;
+#endif
 // Calls blocks at the pace of a device. A short delay is caught up at once, as with a driver; a
 // long one, when the machine is busy elsewhere, is time that a device would have lost too.
 class Pace {
