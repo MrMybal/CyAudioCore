@@ -44,7 +44,7 @@ try:
         if not (folder/name).is_file():raise RuntimeError('Missing executable '+name)
         invoke([*base,'push',str(folder/name),remote+'/'+name])
         invoke([*base,'shell','chmod','700',remote+'/'+name])
-    text=invoke([*base,'shell','env','CYDSP_TEST_TMP='+remote,remote+'/cyaudio_tests'],240)
+    text=invoke([*base,'shell','env','CYAUDIOCORE_TEST_TMP='+remote,remote+'/cyaudio_tests'],240)
     (logs/(a.abi+'-regressions.log')).write_text(text,encoding='utf-8');report['regressions']=text
     if a.measure:
         text=invoke([*base,'shell',remote+'/cyaudio_measurements'],600)

@@ -151,7 +151,8 @@ template <Sample T> struct ReadAheadSource<T>::State final : detail::StreamJob {
     Head* head = nullptr;
     std::uint64_t headUntil = 0; // The head plays up to this stream position.
     std::size_t fadeLeft = 0, fadeLength = 1;
-    bool requested = false, released = false;
+    // requested: the worker follows this stream. resting: it has nothing to give back.
+    bool requested = false, released = false, resting = true;
     // Worker.
     std::unique_ptr<SourcePlan> plan, later; // The one that plays, and the one that waits.
     detail::FrameRange change;               // What differs between the two.
@@ -239,6 +240,8 @@ template <Sample T> struct ReadAheadSource<T>::State final : detail::StreamJob {
     std::uint64_t overlapOf(std::uint64_t held) const noexcept {
         return shape.stretched() ? std::min<std::uint64_t>(held, overlap) : 0;
     }
+    // False when the queue is full, because the worker is late. What the kept beginning holds
+    // plays all the same, and the next read asks again.
     bool request(std::uint64_t frame, std::int64_t startsIn = 0) noexcept {
         returnHead();
         head = headSlot.exchange(nullptr, std::memory_order_acq_rel);
@@ -251,10 +254,11 @@ template <Sample T> struct ReadAheadSource<T>::State final : detail::StreamJob {
         const auto covered = held - overlapOf(held);
         consumed.store(0, std::memory_order_release);
         playAt.store(streamTime() + startsIn, std::memory_order_relaxed);
-        if (!requests.push(
-                {StreamRequest::Kind::seek, frame, 0, covered, held, epoch + 1, 0, loop})) {
-            requested = false;
-            returnHead();
+        requested =
+            requests.push({StreamRequest::Kind::seek, frame, 0, covered, held, epoch + 1, 0, loop});
+        if (requested)
+            resting = false;
+        else if (!held) {
             runner.signal(streamTime());
             return false;
         }
@@ -265,13 +269,12 @@ template <Sample T> struct ReadAheadSource<T>::State final : detail::StreamJob {
         headUntil = held;
         fadeLeft = 0;
         branch = 0;
-        requested = true;
         clear(current);
         clear(incoming);
         gather();
         released = false;
         runner.signal(dueAt(covered));
-        return true;
+        return requested;
     }
     void clear(PageList& list) noexcept {
         while (list.count())
@@ -1128,7 +1131,7 @@ Status ReadAheadSource<T>::readAt(std::uint64_t first, AudioBlock<T> out,
         return Status::end_of_stream;
     }
     if (!s.requested || (first != s.expected && first != s.afterUnderrun))
-        if (!s.request(first)) {
+        if (!s.request(first) && !s.head) {
             ++s.misses;
             pad();
             return Status::would_block;
@@ -1256,8 +1259,10 @@ Status ReadAheadSource<T>::preload(std::uint64_t first, double startsIn) noexcep
         return Status::invalid_argument;
     if (first == total)
         return Status::end_of_stream;
-    return state_->request(first, std::int64_t(startsIn * 1e9)) ? Status::ok
-                                                                : Status::update_queue_full;
+    if (state_->request(first, std::int64_t(startsIn * 1e9)))
+        return Status::ok;
+    state_->returnHead();
+    return Status::update_queue_full;
 }
 template <Sample T>
 Status ReadAheadSource<T>::cue(std::uint64_t first, std::size_t frames) noexcept {
@@ -1300,10 +1305,13 @@ template <Sample T> Status ReadAheadSource<T>::rest() noexcept {
     if (!state_)
         return Status::not_prepared;
     auto& s = *state_;
-    if (!s.requested)
+    if (s.resting) {
+        s.returnHead();
         return Status::ok;
+    }
     if (!s.requests.push({StreamRequest::Kind::rest, 0, 0, 0, 0, s.epoch + 1, 0, {}}))
         return Status::update_queue_full;
+    s.resting = true;
     s.epoch = s.seekEpoch = s.incomingEpoch = s.epoch + 1;
     s.requested = false;
     s.branch = 0;

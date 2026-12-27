@@ -4,7 +4,34 @@
 #include <stdexcept>
 #include <system_error>
 #include <utility>
+#if defined(__linux__)
+#include <fcntl.h>
+#include <sys/eventfd.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 namespace cyaudio {
+namespace {
+// Linux enlarges the descriptor table of a process when an open finds it full. With several
+// threads that open waits for an RCU grace period, 30 ms at rest and hundreds under load, and so
+// does every other one meanwhile: longer than what the sources have in memory. The table never
+// shrinks: a descriptor taken far enough, then given back, makes the room before the playback.
+void reserveFiles([[maybe_unused]] std::size_t streams) noexcept {
+#if defined(__linux__)
+    constexpr std::size_t others = 256; // What the rest of the process may hold open.
+    rlimit limit{};
+    if (::getrlimit(RLIMIT_NOFILE, &limit) != 0 || !limit.rlim_cur)
+        return;
+    const auto last = std::min<rlim_t>(limit.rlim_cur, streams + others) - 1;
+    const int any = ::eventfd(0, EFD_CLOEXEC);
+    if (any < 0)
+        return;
+    if (const int far = ::fcntl(any, F_DUPFD_CLOEXEC, static_cast<int>(last)); far >= 0)
+        ::close(far);
+    ::close(any);
+#endif
+}
+} // namespace
 StreamService::State::~State() {
     stopping.store(true, std::memory_order_release);
     wake.fetch_add(1, std::memory_order_release);
@@ -145,6 +172,7 @@ Status StreamService::start(const StreamServiceOptions& options) noexcept {
     if (options.threads > 64 || !options.maximumStreams || options.maximumStreams > 1048576)
         return Status::invalid_argument;
     try {
+        reserveFiles(options.maximumStreams);
         auto next = std::make_shared<State>(options.maximumStreams);
         next->memory.limit(options.memoryLimit);
         const auto count = options.threads ? options.threads : recommendedThreads();

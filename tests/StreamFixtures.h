@@ -2,10 +2,12 @@
 // Shared by the streaming tests and measurements: files whose samples name their position, and
 // stretch providers that write the source position they were asked for.
 #include "TestPaths.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cyaudio/CyAudioCore.h>
 #include <filesystem>
+#include <random>
 #include <source_location>
 #include <stdexcept>
 #include <string>
@@ -19,6 +21,8 @@
 #include <tlhelp32.h> // After windows.h.
 #else
 #include <fstream>
+#include <sstream>
+#include <unistd.h>
 #endif
 namespace streamTests {
 using namespace cyaudio;
@@ -34,11 +38,13 @@ inline void ok(Status status, const std::source_location at = std::source_locati
 }
 struct Folder {
     std::filesystem::path root;
-    Folder() {
-        const auto key = std::chrono::steady_clock::now().time_since_epoch().count();
-        root =
-            cyaudio::testSupport::temporaryDirectory() / ("cyaudio-stream-" + std::to_string(key));
-        std::filesystem::create_directories(root);
+    Folder() { // Never one that exists: another process may be running the same test.
+        const auto parent = cyaudio::testSupport::temporaryDirectory();
+        std::filesystem::create_directories(parent);
+        std::random_device random;
+        do
+            root = parent / ("cyaudio-stream-" + std::to_string(random()));
+        while (!std::filesystem::create_directory(root));
     }
     ~Folder() { // Only what the test wrote, in the folder it made.
         std::error_code error;
@@ -67,24 +73,70 @@ void writeFile(const std::filesystem::path& path, std::size_t channels, std::siz
     ok(writer.write(AudioBlock<const double>(sound.block())));
     ok(writer.close());
 }
+// The threads of the program that run. Windows and Linux can still list one some 100 ms after its
+// join, and Windows starts and ends some of its own, for its thread pool, in any process.
 inline std::size_t processThreads() {
 #if defined(_WIN32)
     std::size_t count = 0;
     const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
         return 0;
+    const auto system = GetModuleHandleW(L"ntdll.dll");
+    using Query = LONG(WINAPI*)(HANDLE, int, void*, ULONG, ULONG*);
+    const auto query = reinterpret_cast<Query>(
+        reinterpret_cast<void*>(GetProcAddress(system, "NtQueryInformationThread")));
+    constexpr int startAddress = 9; // ThreadQuerySetWin32StartAddress.
     THREADENTRY32 entry{};
     entry.dwSize = sizeof entry;
-    for (auto more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry))
-        count += entry.th32OwnerProcessID == GetCurrentProcessId();
+    for (auto more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
+        if (entry.th32OwnerProcessID != GetCurrentProcessId())
+            continue;
+        const auto thread =
+            OpenThread(SYNCHRONIZE | THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
+        if (!thread)
+            continue; // Gone since the list was made.
+        void* start = nullptr;
+        HMODULE module = nullptr;
+        (void)query(thread, startAddress, &start, sizeof start, nullptr);
+        (void)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                     GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                 static_cast<const wchar_t*>(start), &module);
+        count += WaitForSingleObject(thread, 0) == WAIT_TIMEOUT && module != system;
+        CloseHandle(thread);
+    }
     CloseHandle(snapshot);
     return count;
 #else
+    constexpr unsigned long exiting = 4; // PF_EXITING, in the flags of proc(5).
+    std::size_t count = 0;
+    std::error_code error;
+    for (const auto& task : std::filesystem::directory_iterator("/proc/self/task", error)) {
+        std::ifstream file(task.path() / "stat");
+        std::string line, skipped;
+        if (!std::getline(file, line))
+            continue; // Gone since the list was read.
+        std::istringstream fields(line.substr(line.rfind(')') + 1));
+        for (int i = 0; i < 6; ++i)
+            fields >> skipped;
+        unsigned long flags = 0;
+        fields >> flags;
+        count += !(flags & exiting);
+    }
+    return count;
+#endif
+}
+// Whether that many files can be open without Linux having to enlarge the table of the process.
+inline bool roomFor([[maybe_unused]] std::size_t files) {
+#if defined(__linux__)
+    const auto most = ::sysconf(_SC_OPEN_MAX);
     std::ifstream status("/proc/self/status");
     for (std::string line; std::getline(status, line);)
-        if (line.starts_with("Threads:"))
-            return std::stoul(line.substr(8));
-    return 0;
+        if (line.starts_with("FDSize:"))
+            return std::stoul(line.substr(7)) >=
+                   (most > 0 ? std::min(files, std::size_t(most)) : files);
+    return false;
+#else
+    return true;
 #endif
 }
 template <class Condition> bool eventually(Condition&& condition, unsigned seconds = 20) {

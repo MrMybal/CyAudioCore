@@ -43,6 +43,7 @@ void manySources() {
     StreamService service;
     ok(service.start({3, 256u << 20, prepared}));
     require(processThreads() == before + 3, "threads of the service");
+    require(roomFor(prepared), "room for every file before the playback");
     std::vector<ReadAheadSource<float>> sources(prepared);
     ReadAheadOptions options;
     options.service = &service;
@@ -281,7 +282,7 @@ template <bool alone> void launches() {
     const auto inside = [&](std::uint64_t at) { return at >= cue && at < cue + kept; };
     for (unsigned turn = 0; turn < 6000; ++turn) {
         const auto choice = random(40);
-        // The worker must have the time to read the changes: their queue is bounded.
+        // Time for the worker to read ahead: more than the beginning must be played too.
         if (choice < 8 && ++changes % 16 == 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         if (choice < 3) {
@@ -338,6 +339,58 @@ template <bool alone> void launches() {
             std::this_thread::yield();
     }
     require(held > 400 && played > 150000, "enough launches and playback");
+}
+// The thread is held in a slow read while the changes fill their queue. What the beginning holds
+// plays all the same, and rest does not claim to have given back what the thread still uses.
+void lateThread() {
+    Folder folder;
+    writeFiles(folder);
+    StreamService service;
+    ok(service.start({1}));
+    PositionProvider provider;
+    ReadAheadOptions options;
+    options.service = &service;
+    options.provider = &provider;
+    options.mode = SourceStretchMode::external;
+    ReadAheadSource<float> source;
+    ok(source.prepare(nameOf(folder, 0), options));
+    constexpr std::uint64_t cue = 5000, kept = 4096;
+    constexpr std::size_t block = 256;
+    ok(source.cue(cue, kept));
+    require(eventually([&] { return source.cued(); }), "beginning in memory");
+    provider.log.closed = true;
+    auto status = source.preload(60000);
+    const bool held = eventually([&] { return provider.log.waiting == 1; });
+    for (unsigned i = 0; i < 1000 && status == Status::ok; ++i)
+        status = source.preload(60000 + i);
+    AudioBuffer<float> out;
+    const auto resized = out.resize(1, block);
+    std::uint64_t played = 0;
+    bool exact = true;
+    while (held && resized == Status::ok && played < kept) {
+        const auto read = readAudited(source, cue + played, out.block());
+        for (std::size_t n = 0; n < read.count; ++n)
+            exact = exact && out.block().channel(0)[n] == float(cue + played + n + 1);
+        played += read.count;
+        if (read.status != Status::ok)
+            break;
+    }
+    const auto misses = source.underruns();
+    const auto rested = source.rest();
+    provider.log.closed = false; // Before any check: the thread must be able to end.
+    provider.log.closed.notify_all();
+    ok(resized);
+    require(held && status == Status::update_queue_full, "thread held, queue full");
+    require(played == kept && exact && !misses, "the beginning does not wait for the thread");
+    require(rested == Status::update_queue_full, "rest asks to be called again");
+    require(eventually([&] { return source.rest() == Status::ok; }), "rest once there is room");
+    require(eventually([&] {
+                const auto info = service.info();
+                return !info.openFiles && info.memory == kept * sizeof(float);
+            }),
+            "only the beginning stays");
+    source.uncue();
+    require(eventually([&] { return !service.info().memory; }), "nothing stays");
 }
 // Each page takes some 15 ms, as on a disk that has a lot to do.
 void slowDisk() {
@@ -482,6 +535,7 @@ void streamServiceRegression() {
     lifetime();
     mostUrgentFirst();
     memoryLimit();
+    lateThread();
     launches<false>();
     launches<true>();
     recorders();

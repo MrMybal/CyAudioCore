@@ -63,7 +63,7 @@ source.preload(0, 2.0); // Ouvre le fichier : lecture prévue dans deux secondes
 | `preload(first, secondes)` | Contrôle, lecteur au repos | Ouvre le fichier et lit d’avance, selon l’urgence donnée |
 | `rest()` | Lecteur, son arrêté | Rend les pages et ferme le fichier |
 
-- **Fichiers** : ils ne sont ouverts qu’autour de la lecture. Sous Windows, le runtime C accepte 512 fichiers ouverts à la fois ; au-delà d’environ 500 sources lues ensemble, relevez cette limite avec `_setmaxstdio`.
+- **Fichiers** : ils ne sont ouverts qu’autour de la lecture. Sous Windows, le runtime C accepte 512 fichiers ouverts à la fois ; au-delà d’environ 500 sources lues ensemble, relevez cette limite avec `_setmaxstdio`. Sous Linux, `start` prépare la table des fichiers ouverts du processus pour `maximumStreams` sources, dans la limite de `ulimit -n` : l’agrandir pendant la lecture bloquerait les threads du service pendant 30 ms ou plus. Si vous relevez cette limite, faites-le avant `start`.
 - **Fichiers compressés** : le décodeur est rouvert à chaque lancement. Gardez un début plus long avec `cue`.
 - **Limite de mémoire** : elle couvre les pages, les débuts gardés, les tampons de conversion et les files d’enregistrement. La mémoire interne des codecs et du stretching n’est pas comptée. Près de la limite, les sources lisent moins d’avance ; `postponed` compte ces reports.
 - **Durée de vie** : les sources partagent la propriété du service. S’il est détruit en premier, ses threads s’arrêtent avec la dernière source.
