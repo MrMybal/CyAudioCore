@@ -4,7 +4,7 @@ title: Public modules and buffers
 description: Find the public headers and common audio conventions.
 section: Reference
 order: 8
-revision: 2
+revision: 3
 previous: overview
 next: lifecycle
 kind: guide
@@ -40,6 +40,9 @@ Prepare with a positive sample rate, channel count and maximum block size. Respe
 | `cyaudio/io/AudioFile.h` | `AudioFileReader`, `AudioFileWriter`, format capabilities |
 | `cyaudio/sources/AudioTransport.h` | `AudioTransport`, commands, tempo and position |
 | `cyaudio/sources/ReadAheadSource.h` | `ReadAheadSource`, `BackgroundRecorder` |
+| `cyaudio/sources/StreamService.h` | `StreamService`, a few threads for many files |
+| `cyaudio/core/RenderCrew.h` | `RenderCrew`, audio threads that share the tasks of a block |
+| `cyaudio/io/VirtualAudioIo.h` | `VirtualAudioIo`, several devices joined to virtual channels |
 | `cyaudio/io/MidiConnection.h` | Queued MIDI connection, clocks and generations |
 | `cyaudio/plugins/Plugin.h` | Provider selection, instance lifecycle and audio exchange |
 | `cyaudio/plugins/ClapExtensions.h` | Portable stable CLAP controls and preset discovery |

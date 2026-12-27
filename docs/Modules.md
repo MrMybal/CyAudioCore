@@ -8,10 +8,10 @@ complete DocData folder.
 | Target | Scope |
 | --- | --- |
 | CyAudioCore::CyAudioCore | Interface aggregate of configured static modules |
-| CyAudioCore::Core | MIDI1/SMF/MPE/UMP/MIDI-CI/property services, synthesis orchestration, memory sources, transport/time maps, live event routing, commands/feedback, replaceable modules |
+| CyAudioCore::Core | MIDI1/SMF/MPE/UMP/MIDI-CI/property services, synthesis orchestration, memory sources, transport/time maps, live event routing, commands/feedback, replaceable modules with several audio ports, audio thread crew |
 | CyAudioCore::Files | Codecs, metadata, editing PCM proxy, waveform/IR assets, instrument presets/loading |
-| CyAudioCore::Devices | Audio/MIDI devices, device/connection managers and native MIDI2 transports |
-| CyAudioCore::Sources | File read-ahead, stretching integration and background recording ; requires Files |
+| CyAudioCore::Devices | Audio/MIDI devices, device/connection managers, several devices joined to virtual channels, and native MIDI2 transports |
+| CyAudioCore::Sources | File read-ahead with a time map that can change during playback, stretching integration, background recording, a few threads shared by many files; requires Files |
 | CyAudioCore::Plugins | CLAP/VST3/LV2/JSFX hosts, native editor contract and separate-process workers |
 
 Every target consumes public CyDSP declarations. The application chooses its UI,
@@ -21,6 +21,9 @@ a worker and isolate discovery and instances; see [isolation](PluginIsolation.fr
 Live playing, from input ports to replaceable rules, effects and voices, needs Core
 alone. See the [live services guide](LiveServices.fr.md) and its
 [device-free example](../examples/LiveKeyboard.cpp).
+
+Applications that play many tracks, files or devices at once: see the
+[shared services guide](SharedServices.fr.md).
 
 CLAP is the primary plugin format. See the [stable extension matrix and examples](Clap.fr.md).
 

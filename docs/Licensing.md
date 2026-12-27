@@ -3,7 +3,13 @@
 Original CyAudioCore interfaces, service algorithms and host/editor/IPC code use
 the MIT license. Copyright (c) 2026 MrMybal CyberAlien. The root LICENSE is installed
 with the package. CyDSP is a separately distributed MIT dependency; retain its notices
-when distributing its linked code. No JUCE or CyDAW implementation was imported.
+when distributing its linked code. No JUCE implementation was imported.
+
+`RenderCrew` (`include/cyaudio/core/RenderCrew.h`, `src/core/RenderCrew.cpp` and
+`tests/RenderCrewRegression.cpp`) is adapted from the files of the same name in CyDaw,
+commit `6f34ca7`. CyDaw is distributed under AGPL-3.0; its owner, the only author of
+these files in Git, agreed on 2026-12-26 to release the code reused here under MIT.
+Nothing else comes from CyDaw.
 
 Optional CyInsightLib instrumentation uses a separate MIT package pinned to
 `bc844721f2c1be0d037cc506be4f7d0d921329a4` (0.1.1, copyright (c) 2026 Cyberalien).

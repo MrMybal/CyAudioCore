@@ -20,11 +20,11 @@ enum class ProcessEventKind : std::uint8_t {
     // Notes that carry an identity, as plug-in formats do: group, channel, key, noteId, value.
     noteOn,
     noteOff,
-    noteChoke,      // Immediate stop.
-    noteEnd,        // The voice has really stopped, unlike noteOff which only lifts the key.
-    noteExpression, // id is a NoteExpression.
-    parameterValue,
-    parameterModulation,
+    noteChoke,           // Immediate stop.
+    noteEnd,             // The voice has really stopped, unlike noteOff which only lifts the key.
+    noteExpression,      // id is a NoteExpression.
+    parameterValue,      // Sets the value, which is what a project saves.
+    parameterModulation, // Offset added to that value until the next one. Never saved.
     control, // Value already decoded by the host (OSC, tablet, virtual control): id, value,
              // gesture.
     // The connection was lost, replaced or could not keep a release: everything that its port
@@ -55,6 +55,10 @@ struct ProcessEvent {
     std::int32_t noteId = -1;
     std::uint32_t id = 0; // Parameter, note expression or control number resolved by the host.
     double value = 0;
+    // Parameter kinds: frames to go in a straight line from the present value, or offset, to this
+    // one, starting at frame. It may last several blocks; a later event takes over from where it
+    // stands. 0: at once.
+    std::uint32_t ramp = 0;
     ShortMidiMessage midi;
     UmpPacket packet;
     std::span<const std::uint8_t> sysex; // Borrowed; ProcessEventBuffer::add copies it.

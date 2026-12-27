@@ -7,6 +7,7 @@ void midi2ProtocolRegression(); void dawRegression(); void midiProtocolRegressio
 void synthWavetableRegression();
 void dspCompositionRegression();
 void liveEventsRegression(); void liveControlRegression(); void liveModulesRegression(); void liveScenarioRegression();
+void modulePortsRegression(); void renderCrewRegression();
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
 void audioProviderRegression();
 #if CYAUDIOCORE_WITH_PORTAUDIO
@@ -14,11 +15,12 @@ void portAudioRegression();
 #endif
 #endif
 #if defined(CYAUDIOCORE_TEST_IO)
+void virtualIoRegression(); void virtualIoDriftRegression(); void virtualIoHourRegression();
 void midi2NativeRegression(); void deviceContractsRegression(); void midiInputContractsRegression();
 void pcmProxyRegression(); void metadataRegression(); void dawFilesRegression(); void ioRegression();
 #endif
 #if defined(CYAUDIOCORE_TEST_SOURCES)
-void sourcesRegression(); void sourcePolicyRegression();
+void sourcesRegression(); void sourcePolicyRegression(); void streamServiceRegression(); void liveTimeMapRegression();
 #endif
 #if defined(CYAUDIOCORE_TEST_PLUGINS)
 void pluginSleepRegression(const std::filesystem::path&);
@@ -43,6 +45,7 @@ const Suite suites[] = {
  {"dspComposition", &plain<&dspCompositionRegression>},
  {"liveEvents", &plain<&liveEventsRegression>}, {"liveControl", &plain<&liveControlRegression>},
  {"liveModules", &plain<&liveModulesRegression>}, {"liveScenario", &plain<&liveScenarioRegression>},
+ {"modulePorts", &plain<&modulePortsRegression>}, {"renderCrew", &plain<&renderCrewRegression>},
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
  {"audioProvider", &plain<&audioProviderRegression>},
 #if CYAUDIOCORE_WITH_PORTAUDIO
@@ -51,11 +54,14 @@ const Suite suites[] = {
 #endif
 #if defined(CYAUDIOCORE_TEST_IO)
  {"midi2Native", &plain<&midi2NativeRegression>}, {"deviceContracts", &plain<&deviceContractsRegression>},
+ {"virtualIo", &plain<&virtualIoRegression>}, {"virtualIoDrift", &plain<&virtualIoDriftRegression>},
+ {"virtualIoHour", &plain<&virtualIoHourRegression>},
  {"midiInputContracts", &plain<&midiInputContractsRegression>}, {"pcmProxy", &plain<&pcmProxyRegression>},
  {"metadata", &plain<&metadataRegression>}, {"dawFiles", &plain<&dawFilesRegression>}, {"io", &plain<&ioRegression>},
 #endif
 #if defined(CYAUDIOCORE_TEST_SOURCES)
  {"sources", &plain<&sourcesRegression>}, {"sourcePolicy", &plain<&sourcePolicyRegression>},
+ {"streamService", &plain<&streamServiceRegression>}, {"liveTimeMap", &plain<&liveTimeMapRegression>},
 #endif
 #if defined(CYAUDIOCORE_TEST_PLUGINS)
  {"pluginSleep", &pluginSleepRegression}, {"plugin", &pluginRegression}, {"openPlugin", &openPluginRegression}, {"vstPlugin", &vstPluginRegression},

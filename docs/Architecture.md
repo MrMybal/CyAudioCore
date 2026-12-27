@@ -31,6 +31,12 @@ reaches it as prepared function tables; Core never loads a library. An optional
 adapter in Plugins converts these events for plugin instances.
 See [live services](LiveServices.fr.md).
 
+Threads belong to the application: `RenderCrew` (Core) shares the tasks of a block and
+`StreamService` (Sources) the file work, only when the application starts them. Without
+a service, each source and recorder keeps its own thread. `VirtualAudioIo` (Devices)
+joins several devices, each with its own clock, to one set of virtual channels; it opens
+no device itself. See [shared services](SharedServices.fr.md).
+
 CLAP is the primary plugin format. Its stable advanced control interfaces are
 exposed through original portable types in ClapExtensions.h; the upstream C ABI
 stays private. Application menus, track context and an optional task executor are

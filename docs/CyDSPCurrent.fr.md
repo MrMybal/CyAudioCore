@@ -169,7 +169,7 @@ Les quatorze composants de services et leurs notices dans Core sont inchangés.
 ## Versions CMake et ABI
 
 Le minimum compatible reste **CyDSP 0.3.0**. La recherche d’un paquet installé
-essaie les branches 0.4, 0.3 puis 0.5. `CYAUDIOCORE_CYDSP_SERIES` change cet ordre et
+essaie les branches 0.4, 0.3, 0.5 puis 0.6. `CYAUDIOCORE_CYDSP_SERIES` change cet ordre et
 `CyDSP_DIR` désigne un paquet précis. Le checkout explicite
 `CYAUDIOCORE_CYDSP_SOURCE_DIR` reste utilisable.
 

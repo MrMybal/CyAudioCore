@@ -185,6 +185,35 @@ La valeur 0, par défaut, attend la fin des notes.
 `VoiceModuleHost::renderer()` s’installe une seule fois dans le synthétiseur. Appeler
 `setRenderer` pendant que des voix sonnent renvoie toujours `transition_in_progress`.
 
+## Effets à plusieurs ports audio
+
+Un `ProcessModule` annonce ses ports d’entrée et de sortie. Chaque port a un `id`, un nombre
+de canaux et un format : `mono`, `stereo`, `lcr`, `quad`, `5.0`, `5.1`, `7.0`, `7.1`, ou
+`discrete` pour des canaux sans position. `channelFormatInfo` donne l’ordre des canaux.
+
+```cpp
+static constexpr AudioPort inputs[]{AudioPort::named(1, ChannelFormat::stereo),
+                                    AudioPort::named(2, ChannelFormat::mono)}; // Entrée latérale.
+static constexpr AudioPort outputs[]{AudioPort::named(1, ChannelFormat::stereo)};
+ProcessModule<float> module;
+module.inputs = inputs;
+module.outputs = outputs;
+module.timing.latencyFrames = 64;
+```
+
+- `ProcessView::inputs` et `outputs` ont une entrée par port, dans l’ordre annoncé.
+- Une entrée non branchée est lue comme du silence. `connected` et `silent` le disent au module.
+- Une sortie peut être la même mémoire que l’entrée de même rang.
+- `ProcessModuleOptions` fixe les ports que toutes les versions doivent annoncer. D’autres
+  ports donnent `channel_mismatch` : préparez un autre hôte.
+- `ProcessModuleOptions::latencyFrames` est le délai de l’hôte, quelle que soit la version. Une
+  version plus rapide est retardée de la différence : deux versions restent alignées pendant le
+  fondu. Une latence plus longue est refusée avec `block_too_large`.
+- `timing()` donne la latence de l’hôte et la fin de son de la version active. `endlessTail`
+  désigne un son qui ne finit pas seul.
+- `quality` transmet au module le profil choisi : `economy`, `realtimeHigh` ou `offline`.
+- `ProcessEvent::ramp` donne la durée d’une rampe de paramètre, en trames. Zéro : tout de suite.
+
 ## Voix stéréo
 
 Un moteur de voix rend le signal brut. Le synthétiseur applique seul l’enveloppe, la
@@ -329,15 +358,17 @@ build/live-measures/Release/cyaudio_live_measurements.exe
 | 0.4.7, `478a171`, révision publiée | Sources | Core seul : 13 suites et l’exemple |
 | 0.4.7, `5e932d5` | Sources | Bibliothèque complète : 31 suites, paquet installé et déplacé |
 | 0.4.7, `5e932d5` | Paquet installé | Core seul : 13 suites, puis installation et consommateur |
-| 0.5.0, `c82cb40` | Sources | Bibliothèque complète : 31 suites, paquet installé et déplacé |
+| 0.5.0, `c82cb40` | Sources | Bibliothèque complète : 38 suites, paquet installé et déplacé |
+| 0.6.0, `dfc5c8d` | Sources | Bibliothèque complète : 38 suites |
 
 Les révisions `5e932d5` et `c82cb40` n’étaient pas encore publiées le 26 décembre 2026.
+Les 38 suites datent du 27 décembre 2026 ; les lignes plus anciennes n’ont pas été refaites.
 
-**Recherche d’un paquet installé** — CMake essaie les séries 0.4, 0.3 puis 0.5. Installer
-CyDSP 0.5 à côté d’une autre série ne change donc rien. Pour le choisir, donnez `CyDSP_DIR`
-ou `-DCYAUDIOCORE_CYDSP_SERIES="0.5;0.4;0.3"`. Une série absente de la liste est refusée.
+**Recherche d’un paquet installé** — CMake essaie les séries 0.4, 0.3, 0.5 puis 0.6. Installer
+CyDSP 0.5 ou 0.6 à côté d’une autre série ne change donc rien. Pour le choisir, donnez `CyDSP_DIR`
+ou `-DCYAUDIOCORE_CYDSP_SERIES="0.6;0.5;0.4;0.3"`. Une série absente de la liste est refusée.
 
-Ce choix, et le refus d’une série 0.6, ont été vérifiés avec des paquets factices qui ne
+Ce choix, et le refus d’une série 0.7, ont été vérifiés avec des paquets factices qui ne
 contiennent qu’un numéro de version : ils prouvent la recherche, pas la compatibilité du code.
 
 **Core installé** — Il exige toujours la version exacte de CyDSP avec laquelle il a été
@@ -362,7 +393,7 @@ Devices, Sources et Plugins.
 | Script | Table | Capacités à fournir |
 | --- | --- | --- |
 | Contrôleur, effet MIDI | `EventModule` | `EventContext` : événements, position musicale, `router`, `commands` |
-| Effet audio | `ProcessModule<T>` | Entrée, sortie, événements, position musicale |
+| Effet audio | `ProcessModule<T>` | Ports audio en entrée et en sortie, événements, position musicale |
 | Voix d’instrument | `VoiceModule<T>` | `SynthVoiceInfo`, 1 ou 2 canaux |
 
 - Calculez `ModuleState::kind` à partir de la forme de l’état du programme.

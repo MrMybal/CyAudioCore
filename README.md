@@ -124,5 +124,6 @@ CyAudioCore uses the [MIT license](LICENSE). Dependencies retain their own terms
 - [Manual](https://mrmybal.github.io/CyAudioCore/#/en/overview)
 - [Architecture](docs/Architecture.md)
 - [Live playing and hot replacement (French)](docs/LiveServices.fr.md)
+- [Shared threads, many files and several devices (French)](docs/SharedServices.fr.md)
 - [Source repository](https://github.com/MrMybal/CyAudioCore)
 - [Issue tracker](https://github.com/MrMybal/CyAudioCore/issues)

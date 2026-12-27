@@ -45,14 +45,18 @@ EventModule transparentRule() {
     };
     return m;
 }
+constexpr AudioPort stereo = AudioPort::named(1, ChannelFormat::stereo);
 ProcessModule<float> transparentEffect() {
     ProcessModule<float> m;
     m.process = [](void*, const ProcessView<float>& v) noexcept {
-        for (std::size_t ch = 0; ch < v.output.channels(); ++ch)
-            if (v.output.channel(ch).data() != v.input.channel(ch).data())
-                std::copy_n(v.input.channel(ch).begin(), v.frames, v.output.channel(ch).begin());
+        const auto& in = v.inputs[0].audio;
+        const auto& out = v.outputs[0].audio;
+        for (std::size_t ch = 0; ch < out.channels(); ++ch)
+            if (out.channel(ch).data() != in.channel(ch).data())
+                std::copy_n(in.channel(ch).begin(), v.frames, out.channel(ch).begin());
         return Status::ok;
     };
+    m.inputs = m.outputs = {&stereo, 1};
     return m;
 }
 VoiceModule<float> program(std::uint64_t kind) {
@@ -142,7 +146,11 @@ struct Transparent : Player {
         ok(synth.prepare({rate, frames, 2}, live::Engine::voices));
         ok(synth.setMpeZones(0, 0));
         ok(synth.setRenderer(tone.renderer()));
-        ok(effect.prepare({rate, frames, 2}));
+        ProcessModuleOptions effects;
+        effects.sampleRate = rate;
+        effects.maxBlockFrames = frames;
+        effects.inputs = effects.outputs = {stereo};
+        ok(effect.prepare(effects));
         ok(rule.publish(transparentRule(), 1));
         ok(tone.publish(program(1), 1));
         ok(effect.publish(transparentEffect(), 1));
@@ -163,8 +171,10 @@ struct Transparent : Player {
         (void)chain.process(events.events(), view);
         tone.beginBlock(view.frames);
         (void)synth.processEvents(out, router.output(0).events());
-        view.input = out;
-        view.output = out;
+        const ProcessInput<float> from{out};
+        ProcessOutput<float> to{out};
+        view.inputs = {&from, 1};
+        view.outputs = {&to, 1};
         (void)effect.process(view);
     }
 };

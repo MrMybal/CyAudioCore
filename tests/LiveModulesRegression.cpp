@@ -158,6 +158,7 @@ void eventRules() {
     require(!life.alive, "rules destroyed once");
 }
 
+constexpr AudioPort stereoPort = AudioPort::named(1, ChannelFormat::stereo);
 // Constant or sine effect, whose events are counted globally to find duplicates.
 struct Effect {
     double level, step;
@@ -168,17 +169,20 @@ struct Effect {
                                        bool generator = true, bool fails = false) {
         ProcessModule<float> m;
         m.context = new Effect{level, .05, &events, generator, fails};
+        m.inputs = m.outputs = {&stereoPort, 1};
         m.process = [](void* p, const ProcessView<float>& view) noexcept {
             auto& e = *static_cast<Effect*>(p);
             *e.events += static_cast<unsigned>(view.events.size());
             if (view.events.empty() && view.router)
                 *e.events += 1000; // A fading version must not see the router.
+            const auto& input = view.inputs[0];
+            const auto& output = view.outputs[0].audio;
             for (std::size_t i = 0; i < view.frames; ++i) {
                 const auto sine = e.generator ? std::sin(e.phase) : 1.;
                 e.phase = std::fmod(e.phase + e.step, 2 * std::numbers::pi);
-                for (std::size_t ch = 0; ch < view.output.channels(); ++ch)
-                    view.output.channel(ch)[i] = static_cast<float>(
-                        e.level * sine * (view.input.channels() ? view.input.channel(ch)[i] : 1.f));
+                for (std::size_t ch = 0; ch < output.channels(); ++ch)
+                    output.channel(ch)[i] = static_cast<float>(
+                        e.level * sine * (input.connected ? input.audio.channel(ch)[i] : 1.f));
             }
             return e.fails ? Status::io_error : Status::ok;
         };
@@ -213,11 +217,14 @@ void effects() {
                          std::span<const ProcessEvent> list = {}, bool inPlace = false) {
         ProcessView<float> view;
         view.frames = frames;
-        view.output = audio.block();
+        ProcessInput<float> input{{}, false};
+        ProcessOutput<float> output{audio.block()};
+        view.inputs = {&input, 1};
+        view.outputs = {&output, 1};
         if (inPlace) {
             for (std::size_t ch = 0; ch < 2; ++ch)
                 std::fill(audio.block().channel(ch).begin(), audio.block().channel(ch).end(), 1.f);
-            view.input = audio.block();
+            input = {audio.block()};
         }
         view.events = list;
         const auto status = host.process(view);
@@ -226,11 +233,15 @@ void effects() {
                         audio.block().channel(1).end());
         return status;
     };
+    ProcessModuleOptions options;
+    options.maxBlockFrames = frames;
+    options.inputs = options.outputs = {stereoPort};
     // Steady level 1 then -1: the longest step is the one of the fade.
     for (const std::size_t fade : {0u, 100u}) {
         ProcessModuleHost<float> host;
         require(run(host) == Status::not_prepared, "not prepared");
-        ok(host.prepare({48000, frames, 2}, fade));
+        options.fadeFrames = fade;
+        ok(host.prepare(options));
         require(run(host) == Status::not_prepared && audio.block().channel(0)[5] == 0, "silence");
         events = 0;
         std::vector<float> signal;
@@ -258,7 +269,7 @@ void effects() {
     ProcessModuleHost<float> kept, reference;
     std::vector<float> a, b;
     for (auto* host : {&kept, &reference}) {
-        ok(host->prepare({48000, frames, 2}, 100));
+        ok(host->prepare(options));
         ok(host->publish(Effect::create(1, events, 5), 1));
     }
     for (std::uint64_t i = 0; i < 12; ++i) {
@@ -635,7 +646,11 @@ void audit() {
             bool good = true;
         } w;
         unsigned events = 0;
-        ok(w.effect.prepare({48000, Voices::frames, 2}, 100));
+        ProcessModuleOptions effects;
+        effects.maxBlockFrames = Voices::frames;
+        effects.inputs = effects.outputs = {stereoPort};
+        effects.fadeFrames = 100;
+        ok(w.effect.prepare(effects));
         ok(w.voices.host.publish(Program::create(life, 1, 2, 5), 1));
         ok(w.effect.publish(Effect::create(1, events), 1));
         const auto cycle = [](void* p) noexcept {
@@ -648,8 +663,10 @@ void audit() {
                 w.good &= w.voices.synth.processEvents(w.voices.audio.block(), list) == Status::ok;
                 ProcessView<float> view;
                 view.frames = Voices::frames;
-                view.input = w.voices.audio.block();
-                view.output = w.voices.audio.block();
+                const ProcessInput<float> input{w.voices.audio.block()};
+                ProcessOutput<float> output{w.voices.audio.block()};
+                view.inputs = {&input, 1};
+                view.outputs = {&output, 1};
                 view.events = list;
                 w.good &= w.effect.process(view) == Status::ok;
             }

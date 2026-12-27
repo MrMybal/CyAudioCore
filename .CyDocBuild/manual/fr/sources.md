@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 5
+sourceRevision: 6
 parent: overview
 previous: audio
 next: midi
@@ -58,6 +58,34 @@ Sur le thread de contrôle, appelez `transport.enqueue({cyaudio::TransportAction
 Au début du bloc suivant, le transport appelle `AudioSource::setLoop(first, end)`. Deux bornes égales signalent la fin du mode boucle. Si vous développez une source, utilisez cette notification pour anticiper les prochaines lectures. Conservez la position demandée par `readAt` et évitez toute allocation, entrée-sortie ou attente pendant la notification.
 
 `ReadAheadSource` prépare le début de la boucle pendant la lecture de la fin. Si vous modifiez les bornes au dernier moment, le worker peut manquer le premier retour. Définissez-les suffisamment tôt et surveillez les [manques de données](doc:troubleshooting#underruns).
+
+## Partager quelques threads entre de nombreux fichiers {#shared}
+
+Par défaut, chaque `ReadAheadSource` et chaque `BackgroundRecorder` a son propre thread. Avec un `StreamService`, quelques threads les servent tous, en commençant par la source qui manquera de données la première. Liez `CyAudioCore::Sources`.
+
+```cpp
+#include <cyaudio/sources/ReadAheadSource.h>
+#include <cyaudio/sources/StreamService.h>
+
+cyaudio::Status prepareClip(const std::filesystem::path& path,
+                            const cyaudio::StreamService& service,
+                            cyaudio::ReadAheadSource<float>& source) {
+    cyaudio::ReadAheadOptions options;
+    options.outputRate = 48000;
+    options.service = &service; // Déjà démarré par l’application.
+    const auto status = source.prepare(path, options);
+    if (status != cyaudio::Status::ok) return status;
+    return source.cue(0, 24000); // Une demi-seconde reste en mémoire.
+}
+```
+
+`cue` garde le début en mémoire : un clip part tout de suite, pendant que son fichier s’ouvre. `cued()` indique quand il est prêt. Appelez `preload` avant un départ prévu, et `rest` depuis le lecteur une fois le son arrêté : il rend les pages et ferme le fichier. `StreamServiceOptions::memoryLimit` borne les pages, les débuts gardés et les files, mais pas la mémoire que les codecs et le stretching réservent pour eux-mêmes. Donnez le service en dernier argument de `BackgroundRecorder::prepare` pour enregistrer avec les mêmes threads.
+
+## Changer la carte de temps pendant la lecture {#live-map}
+
+`setTimeMap(points)` remplace la carte de temps depuis le thread de contrôle, pendant que la source joue. L’ancienne carte joue jusqu’à ce que la nouvelle soit prête, puis un court fondu les relie. `setTimeMap(points, frame)` attend que la lecture atteigne cette trame. Seule la dernière carte attend, et un saut la joue toujours.
+
+La source doit être préparée avec un mode qui suit une carte, sinon l’appel renvoie `unsupported_format`. Une carte refusée ne change rien. `info().frames` donne la nouvelle longueur dès que la carte est acceptée.
 
 ## Enregistrer sans accès fichier dans le callback {#recording}
 

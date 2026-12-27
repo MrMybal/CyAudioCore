@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 5
+revision: 6
 parent: overview
 previous: audio
 next: midi
@@ -58,6 +58,34 @@ On the control thread, call `transport.enqueue({cyaudio::TransportAction::setLoo
 At the next block boundary, the transport calls `AudioSource::setLoop(first, end)`. Equal bounds tell a custom source to stop looping. Treat this as a hint for future reads. Keep `readAt` positional and avoid allocation, I/O and waits in the notification.
 
 `ReadAheadSource` prepares the start of the loop while reading its end. If you change the loop just before it wraps, the worker may miss the first wrap. Set the bounds early and monitor [underruns](doc:troubleshooting#underruns).
+
+## Share a few threads between many files {#shared}
+
+By default each `ReadAheadSource` and each `BackgroundRecorder` has its own thread. With a `StreamService`, a few threads serve all of them, and the source that will run out of data first is served first. Link `CyAudioCore::Sources`.
+
+```cpp
+#include <cyaudio/sources/ReadAheadSource.h>
+#include <cyaudio/sources/StreamService.h>
+
+cyaudio::Status prepareClip(const std::filesystem::path& path,
+                            const cyaudio::StreamService& service,
+                            cyaudio::ReadAheadSource<float>& source) {
+    cyaudio::ReadAheadOptions options;
+    options.outputRate = 48000;
+    options.service = &service; // Already started by the application.
+    const auto status = source.prepare(path, options);
+    if (status != cyaudio::Status::ok) return status;
+    return source.cue(0, 24000); // Half a second stays in memory.
+}
+```
+
+`cue` keeps the beginning in memory, so a clip starts at once while its file opens; `cued()` tells when it is ready. Call `preload` before a known start, and `rest` from the reader once the sound has stopped: it gives the pages back and closes the file. `StreamServiceOptions::memoryLimit` bounds pages, kept beginnings and queues, but not what codecs and the stretch allocate for themselves. Pass the service as the last argument of `BackgroundRecorder::prepare` to record with the same threads.
+
+## Change the time map during playback {#live-map}
+
+`setTimeMap(points)` replaces the time map from the control thread while the source plays. The old map plays until the new one is ready, then a short fade joins them. `setTimeMap(points, frame)` waits for the playback to reach that frame. Only the last map waits, and a seek always plays it.
+
+The source must be prepared with a mode that follows a map, otherwise the call returns `unsupported_format`. A refused map changes nothing. `info().frames` gives the new length as soon as the map is accepted.
 
 ## Record without callback I/O {#recording}
 

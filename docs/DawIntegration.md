@@ -77,7 +77,14 @@ On an epoch seek it supplies past/future context to TimeStretch::prime, then
 continues one processor stream across subsequent cache pages. The public length
 includes the selected duration ratio; extra processor look-ahead is internal.
 prefill is a control-thread operation; readAt retains memory and reports bounded
-underruns. Lifecycle/configuration changes require an idle audio reader.
+underruns. Lifecycle/configuration changes require an idle audio reader, except the
+time map: `setTimeMap` replaces it during playback and a short fade joins both sounds.
+
+Each source and recorder has its own thread unless `ReadAheadOptions::service` or the
+last argument of `BackgroundRecorder::prepare` gives a `StreamService`. A few threads
+then serve all of them, the one that will run out of data first before the others.
+`cue` keeps the beginning of a clip in memory while its file is closed. See the
+[shared services guide](SharedServices.fr.md).
 
 When the transport advances through an underrun, it calls `AudioSource::skipUnderrun`
 on the audio thread with the next frame, including any loop wrap. Its default
