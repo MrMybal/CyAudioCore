@@ -1,6 +1,7 @@
-#include "cyaudio/core/DspTypes.h"
 #include "cyaudio/io/AudioAssets.h"
 #include "PlatformAudioCodec.h"
+#include "core/ChannelConversion.h"
+#include "cyaudio/core/DspTypes.h"
 #include "cydsp/processors/ChannelMatrix.h"
 #include "cydsp/processors/SincInterpolator.h"
 #include <algorithm>
@@ -335,7 +336,16 @@ Status ImpulseResponse<T>::load(const std::filesystem::path& path,
             return r;
         const auto file = *reader.info();
         const auto rate = options.sampleRate ? options.sampleRate : file.sampleRate;
-        const auto channels = options.channels ? options.channels : file.channels;
+        const auto named =
+            options.outputFormat ? channelFormatInfo(*options.outputFormat).channels : 0;
+        const auto channels = options.channels ? options.channels : named ? named : file.channels;
+        const auto from = options.fileFormat.value_or(ChannelFormat::discrete),
+                   to = options.outputFormat.value_or(ChannelFormat::discrete);
+        if (!detail::fits(from, file.channels) || !detail::fits(to, channels))
+            return Status::channel_mismatch;
+        if (channels != file.channels &&
+            options.fileFormat.has_value() != options.outputFormat.has_value())
+            return Status::invalid_argument;
         const auto count = std::ceil(double(file.frames) * rate / file.sampleRate);
         if (!file.frames || file.frames > options.maximumFrames || !isFinite(count) || count < 1 ||
             count > double(options.maximumFrames))
@@ -363,7 +373,7 @@ Status ImpulseResponse<T>::load(const std::filesystem::path& path,
             if (r != Status::ok)
                 return r;
             std::vector<double> coefficients(file.channels * channels);
-            r = defaultChannelMatrix(file.channels, channels, coefficients);
+            r = detail::channelConversion(from, file.channels, to, channels, coefficients);
             if (r != Status::ok)
                 return r;
             ChannelMatrix<T> matrix;

@@ -4,7 +4,7 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 10
+sourceRevision: 11
 parent: overview
 previous: overview
 next: quickstart
@@ -17,7 +17,7 @@ Après l’installation, suivez [Premier bloc audio](doc:quickstart) pour compil
 
 ## Prérequis {#requirements}
 
-Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x à 0.7.x (minimum 0.3.0). Obtenez CyDSP séparément. La compilation de référence utilise [CyDSP 0.4.7 à la révision `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
+Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.6.x ou 0.7.x. Obtenez CyDSP séparément. La compilation de référence utilise CyDSP 0.7.0 à la révision `1506065`. Le 27 décembre 2026, cette révision n’était pas encore dans le [dépôt public de CyDSP](https://github.com/MrMybal/CyDSP), dont la 0.4.7 n’est plus acceptée.
 
 Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le compiler. Utilisez des en-têtes, des archives statiques, un runtime C++ et une architecture cible cohérents dans toute l’application.
 
@@ -25,9 +25,9 @@ Le traçage optionnel demande CyInsightLib 0.1.1 ou ultérieur dans une installa
 
 ## Mettre à jour une installation existante {#upgrade}
 
-Même si CMake trouve déjà CyAudioCore 0.2.1 et CyDSP 0.4.7, recompilez ensemble les composants suivants. Si vous venez de CyAudioCore 0.1, commencez par demander la version 0.2 du paquet dans CMake.
+CyDSP 0.3, 0.4 et 0.5 ne sont plus acceptés. Installez CyDSP 0.7, ou 0.6, puis recompilez ensemble les composants suivants. CMake cherche d’abord la 0.7. Un dossier de compilation déjà configuré garde l’ancienne liste dans son cache : donnez-lui une fois `-DCYAUDIOCORE_CYDSP_SERIES="0.7;0.6"`. Si vous venez de CyAudioCore 0.1, commencez par demander la version 0.2 du paquet dans CMake.
 
-1. Recompilez CyDSP à partir de la [révision de référence](doc:setup#requirements). La version 0.4.7 initiale et sa révision corrigée portent le même numéro, mais la disposition en mémoire de `Adsr` et de `Fir` diffère.
+1. Recompilez CyDSP, par exemple à partir de la [révision de référence](doc:setup#requirements).
 2. Recompilez Core, toutes les bibliothèques qui implémentent `AudioSource` et l’application. L’ajout de la méthode virtuelle [setLoop](doc:sources#loops) modifie l’interface binaire. Les méthodes `setLoop` et `skipUnderrun` sont vides par défaut. Les sources qui n’utilisent aucune de ces notifications peuvent donc conserver leur code.
 3. Si vous hébergez des plugins, recompilez et remplacez [l’exécutable du worker](doc:plugins#load). Vérifiez que `PluginIsolationOptions::workerExecutable` pointe vers le nouveau binaire. Un worker compilé pour le protocole 4 est incompatible avec un hôte qui utilise le protocole 5.
 
@@ -87,9 +87,9 @@ La source doit vivre plus longtemps que le transport et ses échantillons doiven
 
 ## Assets HRTF et SOFA optionnels {#hrtf}
 
-Avec CyDSP 0.4, préparez les banques HRTF, HRIR analytiques et décodeurs HOA par son API publique, puis utilisez leurs appels `process` dans vos callbacks de graphe. La préparation appartient au thread de contrôle. Transmettez au graphe la latence et la traîne annoncées par le processeur ; la conception HOA spectrale et les politiques de délai fractionnaire peuvent ajouter de la latence. Core ne choisit pas de profil de qualité spatiale et n’applique pas automatiquement de rendu.
+Avec CyDSP, préparez les banques HRTF, HRIR analytiques et décodeurs HOA par son API publique, puis utilisez leurs appels `process` dans vos callbacks de graphe. La préparation appartient au thread de contrôle. Transmettez au graphe la latence et la traîne annoncées par le processeur ; la conception HOA spectrale et les politiques de délai fractionnaire peuvent ajouter de la latence. Core ne choisit pas de profil de qualité spatiale et n’applique pas automatiquement de rendu.
 
-Depuis CyDSP 0.4.5, la préparation des HRTF conserve les temps d’arrivée mesurés par défaut. Activez explicitement `HrtfPreparation::removeCommonDelay` pour retirer le délai acoustique minimal de toute la banque. `HrtfSet::removedCommonDelayFrames()` indique l’avance en trames à la fréquence d’échantillonnage cible, indépendamment de la latence du rendu. Retirer ce délai commun préserve les écarts de temps entre les oreilles et entre les directions. `HrirRenderConfig` sélectionne à la préparation une convolution directe, FFT ou automatique, sans ajouter de latence de bloc.
+La préparation des HRTF conserve les temps d’arrivée mesurés par défaut. Activez explicitement `HrtfPreparation::removeCommonDelay` pour retirer le délai acoustique minimal de toute la banque. `HrtfSet::removedCommonDelayFrames()` indique l’avance en trames à la fréquence d’échantillonnage cible, indépendamment de la latence du rendu. Retirer ce délai commun préserve les écarts de temps entre les oreilles et entre les directions. `HrirRenderConfig` sélectionne à la préparation une convolution directe, FFT ou automatique, sans ajouter de latence de bloc.
 
 Le processeur expérimental `NeuralBinaural` utilise un `NeuralHrtfModel` chargé séparément ; Core ne choisit ni ne charge de modèle entraîné. Chargez les poids et préparez le rendu hors du traitement audio, gardez le taux du modèle cohérent et prévoyez le coût des mises à jour de design, y compris leur rejeu borné de l’historique.
 
@@ -97,7 +97,7 @@ Les assets HRTF décodés/cache et les lecteurs SOFA sont des cibles CyDSP sépa
 
 La sélection SADIE II fournie par CyDSP est séparée de ses archives statiques. `CYDSP_INSTALL_HRTF_DATA=ON` installe explicitement ces mesures sous Apache-2.0 avec leurs notices originales ; cette option est désactivée par défaut. Le paquet CyDSP installé expose alors `CyDSP_HRTF_DATA_DIR`. Ce choix n’active pas de lecteur SOFA et ne sélectionne pas de processeur spatial.
 
-Pour un Core installé, compilé contre CyDSP 0.4 avec SOFA activé :
+Pour un Core installé, compilé contre un CyDSP avec SOFA activé :
 
 ```cmake
 find_package(CyAudioCore 0.2 CONFIG REQUIRED)

@@ -1,3 +1,4 @@
+#include "core/ChannelConversion.h"
 #include "detail/Insight.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/synthesis/Synthesizer.h"
@@ -573,7 +574,9 @@ template <Sample T> Status Synthesizer<T>::setMpeZones(unsigned lower, unsigned 
     }
     return Status::ok;
 }
-template <Sample T> Status Synthesizer<T>::setSample(const SampleData<T>* sample) noexcept {
+template <Sample T>
+Status Synthesizer<T>::setSample(const SampleData<T>* sample,
+                                 std::optional<ChannelFormat> format) noexcept {
     if (!state_)
         return Status::not_prepared;
     if (activeVoices())
@@ -582,13 +585,18 @@ template <Sample T> Status Synthesizer<T>::setSample(const SampleData<T>* sample
         return Status::invalid_argument;
     if (sample) {
         const auto source = sample->samples();
+        const auto from = format.value_or(channelFormatFor(source.channels()));
+        if (!detail::fits(from, source.channels()))
+            return Status::channel_mismatch;
         AudioBuffer<T> buffer;
         auto status = buffer.resize(source.channels(), state_->spec.maxBlockFrames);
         if (status != Status::ok)
             return status;
         try {
             std::vector<double> coefficients(source.channels() * state_->spec.channels, 0);
-            status = defaultChannelMatrix(source.channels(), state_->spec.channels, coefficients);
+            status = detail::channelConversion(from, source.channels(),
+                                               channelFormatFor(state_->spec.channels),
+                                               state_->spec.channels, coefficients);
             if (status != Status::ok)
                 return status;
             ChannelMatrix<T> matrix;

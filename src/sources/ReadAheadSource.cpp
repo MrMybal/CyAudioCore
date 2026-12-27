@@ -1,6 +1,7 @@
 #include "cyaudio/sources/ReadAheadSource.h"
 #include "SourceEngine.h"
 #include "StreamRunner.h"
+#include "core/ChannelConversion.h"
 #include "detail/Insight.h"
 #include <algorithm>
 #include <atomic>
@@ -921,7 +922,16 @@ Status ReadAheadSource<T>::prepare(const std::filesystem::path& path,
         shape.pageFrames = frames;
         shape.formant = options.formant;
         shape.controlQuantum = std::min(options.controlQuantumFrames, frames);
-        shape.channels = options.outputChannels ? options.outputChannels : shape.fileChannels;
+        const auto named =
+            options.outputFormat ? channelFormatInfo(*options.outputFormat).channels : 0;
+        shape.channels = options.outputChannels ? options.outputChannels
+                         : named                ? named
+                                                : shape.fileChannels;
+        shape.fileFormat = options.fileFormat.value_or(channelFormatFor(shape.fileChannels));
+        shape.format = options.outputFormat.value_or(channelFormatFor(shape.channels));
+        if (!detail::fits(shape.fileFormat, shape.fileChannels) ||
+            !detail::fits(shape.format, shape.channels))
+            return Status::channel_mismatch;
         shape.seek = options.seek;
         shape.tails = options.tails;
         shape.cheaper = options.cheaperStretch;

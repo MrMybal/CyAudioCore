@@ -1,8 +1,10 @@
 #pragma once
+#include "cyaudio/core/AudioPort.h"
 #include "cyaudio/core/DspTypes.h"
+#include "cyaudio/io/AudioFile.h"
 #include "cydsp/core/AudioBuffer.h"
 #include "cydsp/core/Cpu.h"
-#include "cyaudio/io/AudioFile.h"
+#include <optional>
 namespace cyaudio {
 struct AudioPeak {
     float minimum = 0, maximum = 0, rms = 0;
@@ -39,6 +41,12 @@ struct ImpulseLoadOptions {
     bool normalize = false, trimSilence = false;
     double trimThresholdDb = -120;
     CpuBackend backend = CpuBackend::automatic;
+    // Never deduced from a count: four channels are often a stereo to stereo matrix, not a quad.
+    // Name both to convert between speaker formats, as ReadAheadOptions does. Without a name,
+    // channels keep their number. invalid_argument: a conversion with only one of the two given.
+    // An outputFormat with a name also sets channels. channel_mismatch: a format with another
+    // count.
+    std::optional<ChannelFormat> fileFormat, outputFormat;
 };
 template <Sample T> class ImpulseResponse {
   public:

@@ -17,6 +17,7 @@ struct SourceShape {
     std::uint32_t inputRate = 0, outputRate = 0;
     std::uint64_t fileFrames = 0, resampledFrames = 0;
     std::size_t fileChannels = 0, channels = 0, pageFrames = 0, controlQuantum = 64;
+    ChannelFormat fileFormat = ChannelFormat::discrete, format = ChannelFormat::discrete;
     SourceStretchMode mode = SourceStretchMode::none;
     SourceSeekPolicy seek = SourceSeekPolicy::primeHistory;
     SourceTailPolicy tails = SourceTailPolicy::trimToTimeline;

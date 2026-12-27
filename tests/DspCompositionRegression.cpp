@@ -7,9 +7,8 @@
 #include <stdexcept>
 #include <type_traits>
 
-// Core requires CyDSP 0.3. Exercise its processors through the service buffers
+// Exercise the processors of CyDSP through the service buffers
 // and graph callback used by applications, without opening a physical device.
-#if __has_include(<cydsp/synthesis/SourceBatch.h>) && __has_include(<cydsp/control/Quality.h>)
 #include "../examples/DspGraphCallback.h"
 #include <cydsp/processors/MatrixConvolver.h>
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
@@ -82,7 +81,6 @@ template <Sample T> void sourcesAndAnalysis() {
     audited([&]() noexcept { bridge.reset(); status = bridge.process({nullptr, 0, 16}, output.block().subBlock(0, 16)); });
     ok(status); require(output.block().channel(0)[0] == T(.25), "reset restarts Core source without freeing");
 
-#if CYDSP_VERSION_MAJOR > 0 || CYDSP_VERSION_MINOR > 4 || (CYDSP_VERSION_MINOR == 4 && CYDSP_VERSION_PATCH >= 6)
     const std::array<cydsp::DspNode<T>, 2> bypassNodes{{nodes[0], {2, nullptr,
         [](void*, auto, auto out) noexcept {
             for (std::size_t ch = 0; ch < out[0].channels(); ++ch)
@@ -106,7 +104,6 @@ template <Sample T> void sourcesAndAnalysis() {
                 require(view.channel(ch)[i] == expected, "bypass preserves delayed Core source samples through EOF");
             }
     }
-#endif
 
     SampleData<T> sample; ok(sample.prepare(data.block(), 48000));
     cydsp::Granulator<T> grains; ok(grains.prepare({48000, 16, 2}, sample, 2));
@@ -253,9 +250,7 @@ template <Sample T> void spatialWidth() {
             require(std::abs(double(value) - .25 * double(ch + 1) / 64) < 1e-7, "64-channel source bank -> graph -> Core block");
 }
 
-#if CYDSP_VERSION_MAJOR == 0 && CYDSP_VERSION_MINOR >= 4
-template <Sample T> void hrtfTransportGraph([[maybe_unused]] bool removeCommonDelay = false,
-                                           [[maybe_unused]] bool fft = false) {
+template <Sample T> void hrtfTransportGraph(bool removeCommonDelay = false, bool fft = false) {
     constexpr std::size_t capacity = 17;
     const std::array<T,3> left{{T(1),T(.25),T(-.125)}}, right{{T(.5),T(-.25),T(.125)}};
     const std::array<cydsp::HrirPoint<T>,2> points{{
@@ -263,23 +258,17 @@ template <Sample T> void hrtfTransportGraph([[maybe_unused]] bool removeCommonDe
     cydsp::HrtfPreparation preparation;
     ok(cydsp::hrtfPreparation(cydsp::HrtfQuality::realtimeHigh,48000,preparation));
     preparation.detectOnsets = false;
-#if CYDSP_VERSION_MINOR > 4 || CYDSP_VERSION_PATCH >= 5
     require(!preparation.removeCommonDelay, "HRTF measurement timing is preserved by default");
     preparation.removeCommonDelay = removeCommonDelay;
-#endif
     cydsp::HrtfSet<T> bank; ok(bank.prepare(points,preparation));
-    require(bank.storageReport().fractionalDelayTaps == 17 && !bank.truncated(), "explicit 0.4 HRTF preparation policy");
+    require(bank.storageReport().fractionalDelayTaps == 17 && !bank.truncated(), "explicit HRTF preparation policy");
     cydsp::HrirBinaural<T> renderer, reference;
-#if CYDSP_VERSION_MINOR > 4 || CYDSP_VERSION_PATCH >= 5
     require(bank.removedCommonDelayFrames() == (removeCommonDelay ? .5 : 0.),
             "explicit common acoustic advance is separate from graph latency");
     const cydsp::HrirRenderConfig config{fft ? cydsp::HrirConvolution::fft : cydsp::HrirConvolution::direct};
     ok(renderer.prepare({48000,capacity,1},bank,config));
     require(renderer.configuration().convolution == config.convolution, "explicit HRIR convolution policy");
     ok(reference.prepare({48000,capacity,1},bank,{cydsp::HrirConvolution::direct}));
-#else
-    ok(renderer.prepare({48000,capacity,1},bank)); ok(reference.prepare({48000,capacity,1},bank));
-#endif
     const std::array<cydsp::DspBus,1> mono{{{7,1}}}, stereo{{{42,2}}};
     const std::array<cydsp::DspNode<T>,1> nodes{{{1,&renderer,
         [](void* ptr,auto in,auto out) noexcept { return static_cast<cydsp::HrirBinaural<T>*>(ptr)->process(in[0],out[0]); },
@@ -332,7 +321,6 @@ template <Sample T> void hrtfTransportGraph([[maybe_unused]] bool removeCommonDe
         require(signal,"HRTF graph produces audio before its tail drains");
     }
 }
-#endif
 
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
 void deviceBuses() {
@@ -402,21 +390,14 @@ void dspCompositionRegression() {
     transportConvolution<float>(); transportConvolution<double>();
     customSynthVoice<float>(); customSynthVoice<double>();
     spatialWidth<float>(); spatialWidth<double>();
-#if CYDSP_VERSION_MAJOR == 0 && CYDSP_VERSION_MINOR >= 4
     hrtfTransportGraph<float>(); hrtfTransportGraph<double>();
-#if CYDSP_VERSION_MINOR > 4 || CYDSP_VERSION_PATCH >= 5
     for (bool removeCommonDelay : {false,true}) for (bool fft : {false,true}) {
         if (!removeCommonDelay && !fft) continue; // Already covered by the default calls.
         hrtfTransportGraph<float>(removeCommonDelay,fft);
         hrtfTransportGraph<double>(removeCommonDelay,fft);
     }
-#endif
-#endif
 #if defined(CYAUDIOCORE_TEST_AUDIO_PROVIDER)
     deviceBuses();
 #endif
     std::cout << "PASS Core/DSP composition sources/convolution/grains/MIDI voices/64 channels/multibus sidechain/realtime\n";
 }
-#else
-void dspCompositionRegression() { std::cout << "SKIP optional DSP expansion composition: older public headers\n"; }
-#endif

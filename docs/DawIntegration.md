@@ -67,10 +67,22 @@ pitchSemitones-48..48 and formant0.25..4. Requesting stretch requires the option
 Stretch target in the Sources build. Missing support returns unsupported_backend.
 Ordinary native-rate playback keeps its exact copy path.
 
-The default discrete channel matrix averages channels to mono, replicates mono,
-otherwise preserves matching indices and silences additional outputs. It does not
-guess surround speaker positions. The same function is used by synthesis, IR
-loading and file-worker conversion.
+When a sound does not have the channel count of its output, its format and that of the
+output (`ChannelFormat`) give the conversion. Between two named formats every speaker keeps
+being heard: the centre of a 5.1 goes to both sides of a stereo output at -3 dB, its LFE is
+dropped. With `discrete`, channels only have numbers: they are averaged to mono, a mono is
+replicated, and otherwise a channel keeps its number and the extra ones are lost.
+
+`ReadAheadOptions` and `Synthesizer::setSample` take the formats. When they are not given,
+`channelFormatFor` deduces them from the channel count: 1 mono, 2 stereo, 3 lcr, 4 quad,
+5 "5.0", 6 "5.1", 7 "7.0", 8 "7.1", and discrete above, because `AudioFileInfo` only gives a
+count. `ImpulseLoadOptions` deduces nothing, since four channels are often a stereo to stereo
+matrix: name both formats there. Mono and stereo give the same samples as before.
+
+`AudioFileReader` and `AudioFileWriter` use the channel order of a WAV file for every format.
+Ogg Vorbis files are reordered, and so are CAF, AIFF and AIFC files whose Apple channel layout
+announces another order. A 7-channel FLAC or Ogg Vorbis file is a 6.1, which has no named
+format: read it as `discrete`.
 
 The worker performs decoding, sinc conversion, channel mapping and stretching.
 On an epoch seek it supplies past/future context to TimeStretch::prime, then

@@ -1,10 +1,12 @@
 #pragma once
+#include "cyaudio/core/AudioPort.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cyaudio/io/AudioFile.h"
 #include "cyaudio/sources/AudioSource.h"
 #include "cyaudio/sources/SourceStretch.h"
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 namespace cyaudio {
@@ -35,6 +37,12 @@ struct ReadAheadOptions {
     // open and allocates its pages at once. With one, the service opens the file when the source
     // is about to be read and closes it after rest; pages only exist in between.
     const StreamService* service = nullptr;
+    // What the channels of the file and of the output are; channelFormatFor their count when empty.
+    // They matter when the counts differ. Between two named formats every speaker keeps being
+    // heard: the centre of a 5.1 goes to both sides of a stereo output, its LFE is dropped. When
+    // one is discrete, channels keep their number and the extra ones are lost. An outputFormat
+    // with a name also sets outputChannels. channel_mismatch: a format with another count.
+    std::optional<ChannelFormat> fileFormat, outputFormat;
 };
 // Link CyAudioCore::Sources. A worker owns decoding/resampling; readAt is single-consumer
 // realtime. The consumer methods are readAt, skipUnderrun, setLoop and rest; prefill and preload

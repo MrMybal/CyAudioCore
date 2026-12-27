@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 6
+revision: 7
 parent: overview
 previous: audio
 next: midi
@@ -102,3 +102,32 @@ The `ReadAheadSource` worker reads and decodes the file. The transport consumes 
 ```
 
 **Explore graph** enables pan and zoom; Escape leaves that mode. The **text view** supplies each node’s description and documentation link without manipulating the canvas. If data runs short, see [underrun troubleshooting](doc:troubleshooting#underruns).
+
+## Convert channel formats {#formats}
+
+`ReadAheadSource` and `Synthesizer::setSample` convert a sound whose channel count differs from the output. Every speaker keeps being heard: in stereo, the center of a 5.1 file goes to both sides at −3 dB, each surround goes to its own side at −3 dB, and the LFE is dropped.
+
+A file only gives a channel count, so CyAudioCore deduces the format from it, with `channelFormatFor`:
+
+| Channels | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 and more |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Format | mono | stereo | lcr | quad | 5.0 | 5.1 | 7.0 | 7.1 | discrete |
+
+Name the formats when this rule is wrong, for example for stems or an ambisonic recording. With `discrete`, channels keep their number and the extra ones are lost.
+
+```cpp
+#include <cyaudio/sources/ReadAheadSource.h>
+
+cyaudio::ReadAheadOptions stemOptions() {
+    cyaudio::ReadAheadOptions options;
+    options.outputChannels = 2;
+    options.fileFormat = cyaudio::ChannelFormat::discrete; // Four stems, not a quad.
+    return options;
+}
+```
+
+`ImpulseResponse::load` deduces nothing: four channels are often a stereo-to-stereo matrix. Name both `fileFormat` and `outputFormat` in `ImpulseLoadOptions` to convert between speaker formats.
+
+A seven-channel FLAC or Ogg Vorbis file is a 6.1, which has no named format: read it as `discrete`, or without changing its channel count. A mono file goes to the left and right channels of a surround output only.
+
+Files always give and take channels in the order of a WAV file: left, right, center, LFE, backs, sides. The library reorders Ogg Vorbis files, and CAF, AIFF and AIFC files that carry an Apple channel layout.

@@ -49,7 +49,7 @@ Le [lecteur hors ligne](Documentation/Documentation.html#/fr/overview) s’ouvre
 
 ## Installation
 
-CyAudioCore demande CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x à 0.7.x (minimum 0.3.0). Pour reproduire la compilation de référence sous Windows x64, utilisez [CyDSP 0.4.7 à la révision `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8). Elle corrige l’automatisation des enveloppes ADSR, les boucles de samples et les fondus de bypass des graphes. CMake vérifie la version installée mais ne distingue pas les révisions de la 0.4.7.
+CyAudioCore demande CMake 3.24+, un compilateur C++20 et CyDSP 0.6.x ou 0.7.x. La compilation de référence sous Windows x64 utilise CyDSP 0.7.0 à la révision `1506065`. Le 27 décembre 2026, cette révision n’était pas encore dans le [dépôt public de CyDSP](https://github.com/MrMybal/CyDSP), dont la 0.4.7 n’est plus acceptée.
 
 Avec les paquets CyAudioCore et CyDSP installés dans le même préfixe, ajoutez ceci au `CMakeLists.txt` de votre application :
 

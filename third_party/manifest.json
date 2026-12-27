@@ -89,7 +89,7 @@
         {
           "upstreamPath": "choc/audio/choc_AudioFileFormat_Ogg.h",
           "archivePath": "third_party/choc/choc/audio/choc_AudioFileFormat_Ogg.h",
-          "sha256": "6b435969e18853e7ebd2267a61c7cba3849ab929321e4c82157e3b1b2b17b3c1",
+          "sha256": "d96754e12f15b73b8a49e6d0fd0eaf7daaa74189be7c0f4024b2d55c2188252e",
           "upstreamSha256": "f1ce885ee355bbc8d2877659f40621c9782976b734485d77594e55af513b2f4f",
           "url": "https://raw.githubusercontent.com/Tracktion/choc/8af031c2ba4f5723f4b0a5ca14e0b4984af15b0e/choc/audio/choc_AudioFileFormat_Ogg.h"
         },
@@ -189,7 +189,7 @@
         "third_party/choc/choc/audio/choc_AudioFileFormat_FLAC.h",
         "third_party/choc/choc/audio/choc_AudioFileFormat_Ogg.h"
       ],
-      "scope": "Private pinned file codecs; separately adapted WAV reader/writer preserves LIST subtype/raw metadata and validates RIFF padding/lengths. Upstream headers retained byte-exact, except the FLAC header (reader seeking, end-of-stream and frame channel fixes, refused encoder and failed write handling, and the libFLAC 1.3.4 bounds check for CVE-2020-0499) and the Ogg header (channel count of chained streams, encoder memory after a failed write), marked in the files, with the upstream hashes kept as upstreamSha256. ISC wrapper and embedded permissive codec notices retained.",
+      "scope": "Private pinned file codecs; separately adapted WAV reader/writer preserves LIST subtype/raw metadata and validates RIFF padding/lengths. Upstream headers retained byte-exact, except the FLAC header (reader seeking, end-of-stream and frame channel fixes, refused encoder and failed write handling, and the libFLAC 1.3.4 bounds check for CVE-2020-0499) and the Ogg header (channel count of chained streams, encoder memory after a failed write, WAV channel order, search inside the headers), marked in the files, with the upstream hashes kept as upstreamSha256. ISC wrapper and embedded permissive codec notices retained.",
       "noticePath": "third_party/licenses/choc.txt",
       "copyrights": []
     },

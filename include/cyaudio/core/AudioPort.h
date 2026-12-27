@@ -61,6 +61,15 @@ inline constexpr std::array<ChannelFormatInfo, 9> channelFormats = [] {
     const auto index = static_cast<std::size_t>(f);
     return detail::channelFormats[index < detail::channelFormats.size() ? index : 0];
 }
+// The format taken when only a channel count is known: 1 mono, 2 stereo, 3 lcr, 4 quad, 5 "5.0",
+// 6 "5.1", 7 "7.0", 8 "7.1", discrete otherwise. A count cannot tell a 5.1 from six separate
+// signals, nor a 7.0 from a 6.1: name the format, or discrete, wherever it is known.
+[[nodiscard]] constexpr ChannelFormat channelFormatFor(std::size_t channels) noexcept {
+    for (std::size_t i = 1; i < detail::channelFormats.size(); ++i)
+        if (detail::channelFormats[i].channels == channels)
+            return static_cast<ChannelFormat>(i);
+    return ChannelFormat::discrete;
+}
 // False, and format unchanged, for an unknown name.
 [[nodiscard]] constexpr bool parseChannelFormat(std::string_view name,
                                                 ChannelFormat& format) noexcept {

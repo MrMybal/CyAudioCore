@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 6
+sourceRevision: 7
 parent: overview
 previous: audio
 next: midi
@@ -102,3 +102,32 @@ Le worker de `ReadAheadSource` lit et décode le fichier. Le transport consomme 
 ```
 
 **Explorer le graphe** active le déplacement et le zoom ; Échap quitte ce mode. La **vue textuelle** donne les descriptions et les liens de chaque nœud, même sans manipuler le dessin. En cas de manque de données, consultez le [dépannage des underruns](doc:troubleshooting#underruns).
+
+## Convertir les formats de canaux {#formats}
+
+`ReadAheadSource` et `Synthesizer::setSample` convertissent un son qui n’a pas autant de canaux que la sortie. Chaque enceinte reste audible : en stéréo, le centre d’un fichier 5.1 va des deux côtés à −3 dB, chaque arrière va de son côté à −3 dB, et le LFE est retiré.
+
+Un fichier ne donne que son nombre de canaux. CyAudioCore en déduit le format avec `channelFormatFor` :
+
+| Canaux | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 et plus |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Format | mono | stereo | lcr | quad | 5.0 | 5.1 | 7.0 | 7.1 | discrete |
+
+Nommez les formats quand cette règle se trompe, par exemple pour des pistes séparées ou un enregistrement ambisonique. Avec `discrete`, les canaux gardent leur numéro et ceux en trop sont perdus.
+
+```cpp
+#include <cyaudio/sources/ReadAheadSource.h>
+
+cyaudio::ReadAheadOptions stemOptions() {
+    cyaudio::ReadAheadOptions options;
+    options.outputChannels = 2;
+    options.fileFormat = cyaudio::ChannelFormat::discrete; // Quatre pistes, pas du quad.
+    return options;
+}
+```
+
+`ImpulseResponse::load` ne déduit rien : quatre canaux sont souvent une matrice de stéréo vers stéréo. Pour convertir entre formats d’enceintes, nommez `fileFormat` et `outputFormat` dans `ImpulseLoadOptions`.
+
+Un fichier FLAC ou Ogg Vorbis à sept canaux est un 6.1, qui n’a pas de format nommé : lisez-le en `discrete`, ou sans changer son nombre de canaux. Un fichier mono va seulement à gauche et à droite d’une sortie surround.
+
+Les fichiers donnent et reçoivent toujours les canaux dans l’ordre d’un fichier WAV : gauche, droite, centre, LFE, arrières, côtés. La bibliothèque remet dans cet ordre les fichiers Ogg Vorbis, et les fichiers CAF, AIFF et AIFC qui portent une disposition de canaux d’Apple.

@@ -1,4 +1,5 @@
 #include "SourceEngine.h"
+#include "core/ChannelConversion.h"
 #include <algorithm>
 #include <cmath>
 namespace cyaudio::detail {
@@ -274,8 +275,8 @@ template <Sample T> Status SourceEngine<T>::open(const SourcePlan& plan) noexcep
                 status = decoded_.resize(shape_.fileChannels, chunk());
                 std::vector<double> coefficients(shape_.fileChannels * shape_.channels);
                 if (status == Status::ok)
-                    status =
-                        defaultChannelMatrix(shape_.fileChannels, shape_.channels, coefficients);
+                    status = channelConversion(shape_.fileFormat, shape_.fileChannels,
+                                               shape_.format, shape_.channels, coefficients);
                 if (status == Status::ok)
                     status =
                         matrix_.prepare({double(shape_.outputRate), chunk(), shape_.fileChannels},

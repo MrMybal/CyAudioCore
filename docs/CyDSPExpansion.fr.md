@@ -103,9 +103,8 @@ Les régressions de composition testent les frontières entre bibliothèques :
   silencieuses et callback de 67 frames découpé à une capacité de 17.
 - Audits d'allocation/libération autour des traitements préparés et du reset.
 
-Les tests de composition sont conditionnés à la présence des nouveaux headers.
-Le minimum actuel de Core est CyDSP 0.3.0. Les signatures HRTF 0.4 et 0.4.5
-supplémentaires sont testées seulement lorsqu’elles sont disponibles.
+Ces tests font partie de la suite `dspComposition`. Le minimum actuel de Core est
+CyDSP 0.6.0.
 
 Exécutions explicites, sans périphérique physique :
 

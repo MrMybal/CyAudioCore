@@ -227,7 +227,6 @@ void sameSamples() {
     }
     require(expected[0] != expected[1], "the rounding mode matters to this comparison");
 }
-#ifdef CYAUDIO_TEST_GRAPH_EXECUTOR
 // One graph shared by the crew: four chains of six filters, with crossings between them, joined at
 // the end. Same samples as the graph alone, bit for bit, and nothing forbidden to an audio thread.
 struct Shared {
@@ -309,7 +308,6 @@ void sharedGraph() {
             &shared);
     }
 }
-#endif
 // A live crew and a background one at work together, from two threads.
 void twoCrews() {
     RenderCrew live, background;
@@ -351,9 +349,7 @@ void renderCrewRegression() {
     independentCallers();
     interruption();
     sameSamples();
-#ifdef CYAUDIO_TEST_GRAPH_EXECUTOR
     sharedGraph();
-#endif
     twoCrews();
     audit();
 }

@@ -90,8 +90,8 @@ if a.require_prepared_optimizations:
 #include <utility>
 static_assert(std::is_same_v<cyaudio::AudioBlock<float>,cydsp::AudioBlock<float>>);
 static_assert(std::is_same_v<cyaudio::Status,cydsp::Status>);
-// Core retains 0.3 compatibility; package, header and archive versions must match.
-static_assert(CYDSP_VERSION_MAJOR > 0 || CYDSP_VERSION_MINOR >= 3);
+// Package, header and archive versions must match.
+static_assert(CYDSP_VERSION_MAJOR > 0 || CYDSP_VERSION_MINOR >= 6);
 static_assert(CYDSP_VERSION_MAJOR == EXPECT_CYDSP_VERSION_MAJOR &&
               CYDSP_VERSION_MINOR == EXPECT_CYDSP_VERSION_MINOR &&
               CYDSP_VERSION_PATCH == EXPECT_CYDSP_VERSION_PATCH);
@@ -185,13 +185,13 @@ int main() {
     cydsp::Granulator<float> grains;
     if (sample.prepare(input.block(),48000)!=Status::ok || grains.prepare({48000,8,1},sample,2)!=Status::ok ||
         grains.trigger({})!=Status::ok || grains.process(out)!=Status::ok) return 8;
-    // CyDSP 0.3 block forms used by the Core synthesizer, linked from the installed archive.
+    // Block forms used by the Core synthesizer, linked from the installed archive.
     cyaudio::Adsr envelope; float curve[8];
     if (envelope.prepare(48000)!=Status::ok || envelope.setParameters({0,0,1,0})!=Status::ok) return 34;
     envelope.noteOn(); envelope.process(std::span<float>(curve));
     for (auto value : curve) if (value!=1.f) return 35;
 #if defined(EXPECT_ADSR_PROGRESS)
-    // Both archives report 0.4.7. Repeating the parameters used to restart release.
+    // Repeating the parameters restarted the release in an early 0.4.7.
     const cyaudio::AdsrParameters shape{0,0,1,.0005}; // 24 frames at 48 kHz
     if (envelope.setParameters(shape)!=Status::ok) return 52;
     envelope.noteOff();
@@ -225,7 +225,6 @@ int main() {
     if (binaural.prepare({48000,8,1},bank)!=Status::ok) return 13;
     cyaudio::AudioBuffer<float> stereo;
     if (stereo.resize(2,8)!=Status::ok || binaural.process(input.block(),stereo.block())!=Status::ok) return 14;
-#if CYDSP_VERSION_MAJOR == 0 && CYDSP_VERSION_MINOR >= 4
     // Exercise new owning types and signatures against the relocated static archive.
     cydsp::Vec3 directions[8];
     if (cydsp::sphericalFibonacci(directions)!=Status::ok) return 44;
@@ -238,7 +237,6 @@ int main() {
         hrtf.fractionalDelayTaps!=17 || bank.prepare(moved.points(),hrtf)!=Status::ok ||
         binaural.prepare({48000,8,1},bank)!=Status::ok || binaural.latencyFrames()==0 ||
         binaural.process(input.block(),stereo.block())!=Status::ok) return 46;
-#if CYDSP_VERSION_MINOR > 4 || CYDSP_VERSION_PATCH >= 5
     // Link the current HRTF timing/interpolation and renderer symbols after relocation.
     if (settings.removeCommonDelay || bank.removedCommonDelayFrames()!=0) return 47;
     settings.removeCommonDelay=true;
@@ -255,8 +253,6 @@ int main() {
     cydsp::NeuralHrtfModel unloadedModel;
     cydsp::NeuralBinaural<float> neural;
     if (unloadedModel.info().parameters!=0 || neural.latencyFrames()!=0) return 51;
-#endif
-#endif
     // The CLAP facade/discovery symbols and public headers must survive install/relocation.
     cyaudio::ClapPresetDiscovery discovery;
     if (discovery.catalogue()!=nullptr) return 37;
@@ -271,8 +267,7 @@ int main() {
     if (emptyPlugin.isolated() || emptyPlugin.submit(emptyProcess,ticket)!=Status::not_prepared ||
         emptyPlugin.collect(emptyProcess,ticket)!=Status::not_prepared || emptyPlugin.discard(ticket)!=Status::not_prepared) return 40;
     if (emptyPlugin.clapExtensions()!=nullptr) return 41;
-    // MatrixConvolver's private layout changed in 0.3.2: construct, process and
-    // destroy the installed type against its matching static archive.
+    // Construct, process and destroy the installed type against its matching static archive.
     cydsp::MatrixConvolver<float> convolution;
     const cydsp::ConvolutionRoute<float> convolutionRoute{0,2,impulse};
     cyaudio::AudioBuffer<float> convolved;

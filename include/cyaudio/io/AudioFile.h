@@ -29,6 +29,10 @@ struct AudioFormatCapabilities {
 // Integer export rounds to nearest and clips to the integer range: +1.0 becomes the
 // largest code (one LSB below full scale); FLAC additionally cannot store the most
 // negative code. WAV/AIFF/AIFC/CAF integer data round-trips bit-exactly.
+// Channels have the order of a WAV file in every format, in reading as in writing: left, right,
+// centre, LFE, backs, sides. It is that of ChannelFormat up to 7.1. Ogg Vorbis files and the
+// Apple channel layout of CAF, AIFF and AIFC files are put in this order; without a layout, a file
+// is taken to have it. Nothing says which speakers a file really has: see channelFormatFor.
 // metadataJson is empty when the source has none ("null" is accepted as empty).
 // A failed write is reported by write/flush/close and is sticky until close.
 // All file/stream methods are control/worker-thread operations (I/O and allocation).

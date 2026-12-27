@@ -31,7 +31,7 @@ live.run([](void* context, std::size_t track) noexcept {
 - Les échantillons ne dépendent pas du thread qui les calcule. Les aides reprennent le mode de calcul flottant de l’appelant.
 - `interrupt` arrête un rendu en arrière-plan entre deux tâches. `run` renvoie alors `false`.
 
-**Partager un graphe CyDSP** — À partir de CyDSP 0.6, un `MultiBusGraph` peut confier ses nœuds à l’équipe. Les échantillons sont les mêmes que sans threads. Ce graphe ne tient pas compte d’`interrupt` au milieu d’un bloc : regardez `interrupted()` entre deux blocs.
+**Partager un graphe CyDSP** — Un `MultiBusGraph` peut confier ses nœuds à l’équipe. Les échantillons sont les mêmes que sans threads. Ce graphe ne tient pas compte d’`interrupt` au milieu d’un bloc : regardez `interrupted()` entre deux blocs.
 
 ```cpp
 cydsp::GraphOptions options;

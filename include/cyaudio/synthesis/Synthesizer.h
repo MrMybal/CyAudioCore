@@ -1,4 +1,5 @@
 #pragma once
+#include "cyaudio/core/AudioPort.h"
 #include "cyaudio/core/DspTypes.h"
 #include "cydsp/core/AudioBuffer.h"
 #include "cydsp/core/Cpu.h"
@@ -9,6 +10,7 @@
 #include "cydsp/processors/Generators.h"
 #include "cydsp/synthesis/Wavetable.h"
 #include <memory>
+#include <optional>
 namespace cyaudio {
 struct SynthVoiceInfo {
     std::size_t index = 0;
@@ -52,7 +54,10 @@ template <Sample T> class Synthesizer {
     // Call setMpeZones(0, 0) for conventional independent MIDI channels.
     Status setMpeZones(unsigned lowerMembers, unsigned upperMembers) noexcept;
     // Configuration and sample lifetime are control-thread responsibilities; voices must be idle.
-    Status setSample(const SampleData<T>*) noexcept;
+    // The format of the sample, or channelFormatFor its count, and channelFormatFor the output give
+    // the conversion between them, as in ReadAheadOptions. With discrete, channels keep their
+    // number. channel_mismatch: a format with another count.
+    Status setSample(const SampleData<T>*, std::optional<ChannelFormat> = {}) noexcept;
     // To change what voices play while they sound, install a VoiceModuleHost once.
     // channel_mismatch: a stereo renderer when the output is not stereo.
     Status setRenderer(SynthVoiceRenderer<T>) noexcept;

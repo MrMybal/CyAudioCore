@@ -9,6 +9,9 @@
 #include <choc/text/choc_JSON.h>
 #include <cmath>
 #include <limits>
+#include <numeric>
+#include <span>
+#include <vector>
 namespace cyaudio::detail {
 namespace aiff {
 inline std::uint64_t read(std::istream& s, unsigned n) {
@@ -104,6 +107,88 @@ inline bool metadata(choc::value::ValueView array, Container f, std::vector<Meta
     }
     return true;
 }
+// The application always gets the channel order of a WAV file: left, right, centre, LFE, backs,
+// sides. This gives the place there of each channel of the file. Another order is only used when an
+// Apple channel layout announces it (CAF "chan", AIFF and AIFC "CHAN"): a layout with unknown
+// speakers, or that does not fit the file, changes nothing, nor do mono and stereo.
+inline std::vector<std::uint32_t> places(const std::vector<Metadata>& chunks, Container f,
+                                         std::uint32_t channels) {
+    std::vector<std::uint32_t> result(channels);
+    std::iota(result.begin(), result.end(), 0u);
+    const auto chunk = std::find_if(chunks.begin(), chunks.end(), [&](const Metadata& m) {
+        return m.type == (f == Container::caf ? 0x6368616eu : 0x4348414eu);
+    });
+    if (channels < 3 || channels > 8 || chunk == chunks.end() || chunk->bytes.size() < 12)
+        return result;
+    const auto word = [&](std::size_t at) {
+        std::uint32_t v = 0;
+        for (std::size_t i = 0; i < 4; ++i)
+            v = (v << 8) | static_cast<unsigned char>(chunk->bytes[at + i]);
+        return v;
+    };
+    // AudioChannelLabel numbers: 1 left, 2 right, 3 centre, 4 LFE, 5 and 6 surrounds, 7 and 8
+    // left and right of centre, 9 back centre, 10 and 11 direct surrounds, 33 and 34 rears.
+    struct Layout {
+        std::uint32_t tag;
+        std::array<std::uint32_t, 8> labels;
+    };
+    // The tags of CoreAudioBaseTypes.h whose order is not already that of a WAV file.
+    static constexpr std::array<Layout, 17> layouts{{
+        {0x00720003, {3, 1, 2}},                  // MPEG 3.0 B
+        {0x00740004, {3, 1, 2, 9}},               // MPEG 4.0 B
+        {0x006d0005, {1, 2, 5, 6, 3}},            // Pentagonal
+        {0x00760005, {1, 2, 5, 6, 3}},            // MPEG 5.0 B
+        {0x00770005, {1, 3, 2, 5, 6}},            // MPEG 5.0 C
+        {0x00780005, {3, 1, 2, 5, 6}},            // MPEG 5.0 D
+        {0x007a0006, {1, 2, 5, 6, 3, 4}},         // MPEG 5.1 B
+        {0x007b0006, {1, 3, 2, 5, 6, 4}},         // MPEG 5.1 C
+        {0x007c0006, {3, 1, 2, 5, 6, 4}},         // MPEG 5.1 D, the order of AAC
+        {0x007d0007, {1, 2, 3, 4, 5, 6, 9}},      // MPEG 6.1 A
+        {0x008c0007, {1, 2, 5, 6, 3, 33, 34}},    // Audio Unit 7.0
+        {0x008e0007, {3, 1, 2, 5, 6, 9, 4}},      // AAC 6.1
+        {0x008f0007, {3, 1, 2, 5, 6, 33, 34}},    // AAC 7.0
+        {0x007f0008, {3, 7, 8, 1, 2, 5, 6, 4}},   // MPEG 7.1 B
+        {0x00800008, {1, 2, 3, 4, 5, 6, 33, 34}}, // MPEG 7.1 C
+        {0x00810008, {1, 2, 5, 6, 3, 4, 7, 8}},   // Emagic 7.1
+        {0x00b70008, {3, 1, 2, 5, 6, 33, 34, 4}}, // AAC 7.1 B
+    }};
+    std::array<std::uint32_t, 8> labels{};
+    if (const auto tag = word(0); tag == 0) { // One 20-byte description per channel.
+        if (word(8) != channels || (chunk->bytes.size() - 12) / 20 < channels)
+            return result;
+        for (std::uint32_t ch = 0; ch < channels; ++ch)
+            labels[ch] = word(12 + 20 * std::size_t(ch));
+    } else {
+        const auto known = std::find_if(layouts.begin(), layouts.end(),
+                                        [&](const Layout& layout) { return layout.tag == tag; });
+        if (known == layouts.end() || (tag & 0xffff) != channels)
+            return result;
+        labels = known->labels;
+    }
+    // Rank in the speaker mask of a WAV file. The surrounds stand at the back, or at the sides of a
+    // layout that has something else behind them.
+    const auto speakers = std::span(labels).first(channels);
+    const bool sides = std::any_of(speakers.begin(), speakers.end(), [](std::uint32_t label) {
+        return label == 9 || label == 33 || label == 34;
+    });
+    std::array<std::uint32_t, 8> ranks{};
+    for (std::uint32_t ch = 0; ch < channels; ++ch) {
+        const auto label = labels[ch];
+        if (!label || (label > 11 && label != 33 && label != 34))
+            return result;
+        ranks[ch] = label >= 33                           ? label - 29
+                    : sides && (label == 5 || label == 6) ? label + 4
+                                                          : label - 1;
+    }
+    std::vector<std::uint32_t> places(channels);
+    for (std::uint32_t ch = 0; ch < channels; ++ch)
+        for (std::uint32_t other = 0; other < channels; ++other) {
+            if (other != ch && ranks[other] == ranks[ch])
+                return result;
+            places[ch] += ranks[other] < ranks[ch];
+        }
+    return places;
+}
 // Frames move through one retained block: one stream call per block, never per byte.
 constexpr std::size_t blockBytes = 65536;
 // Round half away from zero, clamped to [-2^(bits-1), 2^(bits-1) - 1].
@@ -128,6 +213,7 @@ struct Reader : choc::audio::AudioFileReader {
     std::uint64_t start = 0;
     unsigned bits = 0;
     bool little = false, floating = false;
+    std::vector<std::uint32_t> place;
     std::vector<char> raw;
     const choc::audio::AudioFileProperties& getProperties() override {
         return properties;
@@ -280,6 +366,7 @@ struct Reader : choc::audio::AudioFileReader {
                                 : container == Container::aifc ? "AIFC"
                                                                : "AIFF";
         properties.metadata = metadata(chunks);
+        place = places(chunks, container, properties.numChannels);
         return true;
     }
     template <class T> bool frames(std::uint64_t first, choc::buffer::ChannelArrayView<T> out) {
@@ -317,7 +404,7 @@ struct Reader : choc::audio::AudioFileReader {
                         !floating    ? double(std::int64_t(v << shift) >> shift) * scale
                         : bits == 32 ? double(std::bit_cast<float>(std::uint32_t(v)))
                                      : std::bit_cast<double>(v);
-                    out.getSample(ch, std::uint32_t(done + i)) = static_cast<T>(value);
+                    out.getSample(place[ch], std::uint32_t(done + i)) = static_cast<T>(value);
                 }
             }
             done += count;
@@ -343,6 +430,7 @@ struct Writer : choc::audio::AudioFileWriter {
     bool floating = false, little = false;
     // Absolute stream positions; origin is where the stream was handed over.
     std::uint64_t origin = 0, start = 0, dataSizeOffset = 0;
+    std::vector<std::uint32_t> place; // Metadata read from another file keep its channel layout.
     std::vector<char> raw;
     const choc::audio::AudioFileProperties& getProperties() override {
         return properties;
@@ -364,6 +452,7 @@ struct Writer : choc::audio::AudioFileWriter {
         origin = std::uint64_t(std::streamoff(first));
         const std::size_t frameBytes = std::size_t(properties.numChannels) * (bits / 8);
         raw.resize(std::max<std::size_t>(frameBytes, blockBytes / frameBytes * frameBytes));
+        place = places(chunks, container, properties.numChannels);
         if (container == Container::caf) {
             write(s, 0x63616666, 4);
             write(s, 1, 2);
@@ -462,7 +551,7 @@ struct Writer : choc::audio::AudioFileWriter {
             for (std::uint32_t ch = 0; ch < properties.numChannels; ++ch) {
                 auto* p = reinterpret_cast<unsigned char*>(raw.data()) + ch * width;
                 for (std::size_t i = 0; i < block; ++i, p += frameBytes) {
-                    const double v = in.getSample(ch, std::uint32_t(done + i));
+                    const double v = in.getSample(place[ch], std::uint32_t(done + i));
                     const auto value =
                         !floating    ? std::uint64_t(quantise(v, scale))
                         : bits == 32 ? std::uint64_t(std::bit_cast<std::uint32_t>(float(v)))

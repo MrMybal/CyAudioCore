@@ -65,18 +65,24 @@ hashes: `sha256` for the archived file, `upstreamSha256` for the original.
   of its destructor, which ended the program. Its callbacks now return the failure to
   libFLAC and `appendFrames` reports it (CHOC wrapper).
 
-`choc_AudioFileFormat_Ogg.h`, in the same folder, differs in two places:
+`choc_AudioFileFormat_Ogg.h`, in the same folder, differs in four places:
 
 - Chained streams may have different channel counts, and the reader took the count of the
   first one for all of them. A mono stream is now heard in every channel and extra channels
   are dropped.
 - The writer never freed its encoder after a failed write that throws, as with libstdc++.
+- Vorbis orders the channels of a surround stream in its own way, for example left, centre,
+  right, surrounds, LFE for a 5.1. The reader and the writer now give and take the order of a
+  WAV file, as every other format does.
+- The search for a position compared a number of frames with a number of bytes, a line that CHOC
+  added to libvorbis. A file whose sound fits in one Ogg page could not be read from most
+  positions (`ov_pcm_seek_page`).
 
 Updating CHOC would not have brought them: on 2026-12-22 its main branch still embeds
 libFLAC 1.3.1, and the pinned revision already contains the latest upstream change to this
 FLAC header. The licenses, the public API and the other formats are unchanged. When CHOC is
 updated, compare both headers with these points before dropping the corrections;
-the `io` test suite covers them.
+the `io` and `channelFormats` test suites cover them.
 
 Only CVE-2020-0499 was reviewed and backported. libFLAC 1.3.2 to 1.4.x contain other
 fuzzing fixes that this embedded copy does not have.

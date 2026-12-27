@@ -20,7 +20,9 @@
 //   "CyAudioCore:" below:
 //    - OggReader::fillCache reads only the channels that the current link of a chained stream
 //      has, when there are fewer than in the first link;
-//    - the OggWriter destructor frees the encoder after a failed write too.
+//    - the OggWriter destructor frees the encoder after a failed write too;
+//    - readers and writers use the channel order of a WAV file instead of the one of Vorbis;
+//    - ov_pcm_seek_page no longer starts its search inside the headers.
 
 #ifndef CHOC_AUDIOFILEFORMAT_OGG_HEADER_INCLUDED
 #define CHOC_AUDIOFILEFORMAT_OGG_HEADER_INCLUDED
@@ -56316,9 +56318,9 @@ inline int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
 
     ogg_page og;
 
-    if (pos < begin)
-        begin = pos;
-
+    /* CyAudioCore: begin, a number of bytes, was replaced by pos, a number of frames, when pos was
+       smaller. The search then ran through the headers and stopped at the first audio page: when
+       a file has only one, it was never read and the seek failed. */
     auto firstPageBegin = begin;
 
     /* if we have only one page, there will be no bisection.  Grab the page here */
@@ -59432,6 +59434,30 @@ struct OggAudioFileFormat<supportWriting>::Implementation
     struct FormatException {};
     [[noreturn]] static void throwFormatException()    { throw FormatException(); }
 
+    // CyAudioCore: the Vorbis I specification (4.3.9) gives an order to the channels for each count
+    // up to 8, such as left, centre, right, back left, back right, LFE. This puts the pointers of a
+    // stream in the order of a WAV file: left, right, centre, LFE, backs, sides. A 7-channel stream
+    // is a 6.1, with its back centre before its sides. Returns the pointers to use.
+    static float** useWavChannelOrder (float** vorbisChannels, uint32_t numChannels, float* (&ordered)[8])
+    {
+        static constexpr uint8_t places[8][8] = { { 0 },
+                                                  { 0, 1 },
+                                                  { 0, 2, 1 },
+                                                  { 0, 1, 2, 3 },
+                                                  { 0, 2, 1, 3, 4 },
+                                                  { 0, 2, 1, 4, 5, 3 },
+                                                  { 0, 2, 1, 5, 6, 4, 3 },
+                                                  { 0, 2, 1, 6, 7, 4, 5, 3 } };
+
+        if (numChannels == 0 || numChannels > 8)
+            return vorbisChannels;
+
+        for (uint32_t i = 0; i < numChannels; ++i)
+            ordered[places[numChannels - 1][i]] = vorbisChannels[i];
+
+        return ordered;
+    }
+
     //==============================================================================
     struct OggReader : public AudioFileReader
     {
@@ -59593,9 +59619,12 @@ struct OggAudioFileFormat<supportWriting>::Implementation
                 if (linkInfo == nullptr)
                     return false;
 
+                float* ordered[8] = {};
+                auto linkChannels = static_cast<uint32_t> (linkInfo->channels);
+
                 copyRemappingChannels (viewToFill.getStart (static_cast<uint32_t> (framesAvailable)),
-                                       choc::buffer::createChannelArrayView (dataRead, static_cast<uint32_t> (linkInfo->channels),
-                                                                             static_cast<uint32_t> (framesAvailable)));
+                                       choc::buffer::createChannelArrayView (useWavChannelOrder (dataRead, linkChannels, ordered),
+                                                                             linkChannels, static_cast<uint32_t> (framesAvailable)));
 
                 viewToFill = viewToFill.fromFrame (static_cast<uint32_t> (framesAvailable));
             }
@@ -59743,7 +59772,9 @@ struct OggAudioFileFormat<supportWriting>::Implementation
                 {
                     auto framesThisTime = std::min (framesToDo, 1024u);
                     auto rawDestBuffer = vorbis_analysis_buffer (std::addressof (dspState), static_cast<int> (framesThisTime));
-                    auto dest = choc::buffer::createChannelArrayView (rawDestBuffer, numChannels, framesThisTime);
+                    float* ordered[8] = {}; // CyAudioCore: see useWavChannelOrder.
+                    auto dest = choc::buffer::createChannelArrayView (useWavChannelOrder (rawDestBuffer, numChannels, ordered),
+                                                                      numChannels, framesThisTime);
                     copy (dest, source.getStart (framesThisTime));
 
                     vorbis_analysis_wrote (std::addressof (dspState), static_cast<int> (framesThisTime));
