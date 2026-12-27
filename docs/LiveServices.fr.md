@@ -365,6 +365,10 @@ build/live-measures/Release/cyaudio_live_measurements.exe
 Le 27 décembre 2026, `478a171` était la dernière révision publiée de CyDSP. Tous ces résultats
 datent de ce jour, sauf les deux lignes `5e932d5`, plus anciennes et non refaites.
 
+Les modes `beats` et `texture` de `ReadAheadSource` demandent CyDSP 0.7. Avec eux, la bibliothèque
+complète a une suite de plus, `clipModes` : ses 39 suites passent avec les versions 0.4.7
+(`478a171`), 0.5.0, 0.6.0 et 0.7.0.
+
 **Recherche d’un paquet installé** — CMake essaie les séries 0.4, 0.3, 0.5, 0.6 puis 0.7. Installer
 CyDSP 0.7 à côté d’une série plus ancienne ne change donc rien. Pour le choisir, donnez `CyDSP_DIR`
 ou `-DCYAUDIOCORE_CYDSP_SERIES="0.7;0.6;0.5;0.4;0.3"`. Une série absente de la liste est refusée.

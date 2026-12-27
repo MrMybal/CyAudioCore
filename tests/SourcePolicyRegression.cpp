@@ -260,10 +260,12 @@ void reader() {
     options.durationRatio = 8;
     ok(source.prepare(path, options));
     require(source.info().frames == 384000);
-    options.mode = SourceStretchMode::beats;
     options.durationRatio = 1;
+    options.mode = SourceStretchMode::external;
     require(source.prepare(path, options) == Status::unsupported_format &&
             source.info().frames == 384000);
+    // A provider replaces the built-in algorithm of a mode, whether there is one or not.
+    options.mode = SourceStretchMode::beats;
     FixtureProvider provider;
     options.provider = &provider;
     ok(source.prepare(path, options));

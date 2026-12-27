@@ -4,7 +4,7 @@ title: Files, playback and recording
 description: Keep file access in workers and render from prepared sources.
 section: Guides
 order: 3
-revision: 6
+revision: 7
 parent: overview
 previous: audio
 next: midi
@@ -50,6 +50,17 @@ cyaudio::Status preparePlayback(const std::filesystem::path& path,
 Enqueue `TransportAction::play` from the single control producer; `AudioTransport::process` applies commands on its audio owner. Stop the consumer before closing the source. The source outlives the transport. Short source reads report their exact frame count and zero-pad their tail.
 
 `ReadAheadOptions` also controls page capacity, output channels/rate, time maps and stretching policy. `SourceStretchMode` distinguishes automatic, resampling and stretching choices; inspect `stretchInfo()` rather than assuming a mode or latency. Prefill can wait and must stay outside the callback. Track underruns and choose the transport's `UnderrunPolicy` deliberately.
+
+## Choose a stretching mode {#stretch}
+
+| `SourceStretchMode` | Use it for |
+| --- | --- |
+| `repitch` | Speed and pitch together, as on a tape |
+| `complex`, `tonal` | Mixes, voices and pitched sounds |
+| `beats` | Drums: each slice plays as it is, from where the time map puts its attack |
+| `texture` | Pads and noises, up to very long stretches. It changes the sound, even at normal speed |
+
+`beats` and `texture` need CyDSP 0.7 or later. Check `sourceStretchCapabilities(mode).available` first: with an older CyDSP, `prepare` returns `unsupported_format`. Both follow speed and pitch curves. They have no formant control and accept no pitch per channel. A `SourceStretchProvider` replaces the built-in algorithm of any mode with your own.
 
 ## Loop a file {#loops}
 

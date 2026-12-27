@@ -14,6 +14,9 @@ constexpr std::uint64_t length = 288000; // Six seconds.
 double tone(double frame, double hz) {
     return .4 * std::sin(2 * std::numbers::pi * hz * frame / 48000);
 }
+bool available(SourceStretchMode mode) {
+    return sourceStretchCapabilities(mode).available;
+}
 struct Files {
     Folder folder;
     std::filesystem::path path = folder.root / "tones.wav";
@@ -67,11 +70,14 @@ void hundredMoves() {
         std::array<double, 2> last{};
         double steepest = 0;
     };
-    std::array<Player, 5> players;
+    std::vector<Player> players(available(SourceStretchMode::beats) ? 9 : 5);
     for (std::size_t i = 0; i < players.size(); ++i) {
         ReadAheadOptions options;
         options.timeMap = anchored(96000, 96000);
-        options.mode = i < 2 ? SourceStretchMode::repitch : SourceStretchMode::complex;
+        options.mode = i < 2   ? SourceStretchMode::repitch
+                       : i < 5 ? SourceStretchMode::complex
+                       : i < 7 ? SourceStretchMode::beats
+                               : SourceStretchMode::texture;
         if (i == 4) {
             options.mode = SourceStretchMode::external;
             options.provider = &provider;
@@ -122,10 +128,16 @@ void hundredMoves() {
     require(changes > 40, "the moves are heard one after the other");
     const auto last = mapOf(points);
     require(players[4].last[0] == evaluate(last, total - 1), "the last position is the one heard");
-    for (std::size_t i = 0; i < 4; ++i) {
-        // The steepest slope of the tones at the fastest speed, and that of a fade.
+    for (std::size_t i = 0; i < players.size(); ++i) {
+        if (i == 4)
+            continue;
+        // The steepest slope of the tones at the fastest speed, and that of a fade. Beats joins
+        // its slices in a shorter one, and a texture is louder at times.
         const auto bound = .4 * 2 * std::numbers::pi * 330 * 1.25 / 48000 + .8 * 1.5 / 256;
-        require(players[i].steepest < bound * (i < 2 ? 1 : 1.5), "no click between two maps");
+        require(players[i].steepest < bound * (i < 2   ? 1
+                                               : i < 5 ? 1.5
+                                                       : 3),
+                "no click between two maps");
         require(players[i].source.underruns() == 0, "no underrun");
     }
 }
@@ -138,8 +150,11 @@ void oneMoveIsEnough() {
     ok(service.start({1}));
     AudioBuffer<double> out;
     ok(out.resize(2, 256));
-    for (const auto mode : {SourceStretchMode::repitch, SourceStretchMode::complex})
+    for (const auto mode : {SourceStretchMode::repitch, SourceStretchMode::complex,
+                            SourceStretchMode::beats, SourceStretchMode::texture})
         for (auto* shared : {static_cast<StreamService*>(nullptr), &service}) {
+            if (!available(mode))
+                continue;
             ReadAheadSource<double> source;
             ReadAheadOptions options;
             options.timeMap = anchored(96000, 96000);
@@ -177,14 +192,18 @@ void seekPlaysTheLastMap() {
     AudioBuffer<float> a, b;
     ok(a.resize(2, 4096));
     ok(b.resize(2, 4096));
-    for (unsigned variant = 0; variant < 10; ++variant) {
+    for (unsigned variant = 0; variant < 18; ++variant) {
         ReadAheadOptions options;
-        options.mode = variant < 4   ? SourceStretchMode::repitch
-                       : variant < 8 ? SourceStretchMode::complex
-                                     : SourceStretchMode::tonal;
+        options.mode = variant < 4    ? SourceStretchMode::repitch
+                       : variant < 8  ? SourceStretchMode::complex
+                       : variant < 10 ? SourceStretchMode::tonal
+                       : variant < 14 ? SourceStretchMode::beats
+                                      : SourceStretchMode::texture;
+        if (!available(options.mode))
+            continue;
         options.outputRate = variant % 4 < 2 ? 48000 : 44100;
         options.service = variant % 2 ? &service : nullptr;
-        const bool perChannel = variant >= 6;
+        const bool perChannel = variant >= 6 && variant < 10;
         auto points = last;
         if (variant < 4)
             for (auto& point : points)

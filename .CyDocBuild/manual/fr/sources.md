@@ -4,7 +4,7 @@ title: Fichiers, lecture et enregistrement
 description: Garder les accès fichier dans les workers et lire les sources préparées.
 section: Guides
 order: 3
-sourceRevision: 6
+sourceRevision: 7
 parent: overview
 previous: audio
 next: midi
@@ -50,6 +50,17 @@ cyaudio::Status preparePlayback(const std::filesystem::path& path,
 Envoyez `TransportAction::play` depuis l’unique producteur de contrôle ; `AudioTransport::process` applique les commandes sur son propriétaire audio. Arrêtez le consommateur avant de fermer la source. Celle-ci vit plus longtemps que le transport. Les lectures courtes indiquent leur nombre exact de frames et complètent la fin par du silence.
 
 `ReadAheadOptions` règle aussi la capacité des pages, les canaux/fréquence de sortie, les cartes temporelles et la politique de stretching. `SourceStretchMode` distingue choix automatique, rééchantillonnage et stretching ; consultez `stretchInfo()` plutôt que supposer le mode ou la latence. Le préremplissage peut attendre et reste hors callback. Suivez les sous-alimentations et choisissez explicitement `UnderrunPolicy` dans le transport.
+
+## Choisir un mode de stretching {#stretch}
+
+| `SourceStretchMode` | Pour |
+| --- | --- |
+| `repitch` | Changer la vitesse et la hauteur ensemble, comme sur une bande |
+| `complex`, `tonal` | Les mixages, les voix et les sons qui ont une hauteur |
+| `beats` | Les percussions : chaque tranche joue telle quelle, là où la carte de temps place son attaque |
+| `texture` | Les nappes et les bruits, jusqu’à de très longs étirements. Ce mode change le son, même à vitesse normale |
+
+`beats` et `texture` demandent CyDSP 0.7 ou plus. Regardez d’abord `sourceStretchCapabilities(mode).available` : avec un CyDSP plus ancien, `prepare` renvoie `unsupported_format`. Les deux suivent les courbes de vitesse et de hauteur. Ils n’ont pas de réglage de formants et refusent une hauteur par canal. Un `SourceStretchProvider` remplace le calcul intégré de n’importe quel mode par le vôtre.
 
 ## Lire un fichier en boucle {#loops}
 

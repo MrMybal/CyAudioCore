@@ -1,6 +1,6 @@
 # Livraison pour CYNAPHOR : besoins 1 à 5
 
-27 décembre 2026. Premier livrable de la fiche « Préparer CyAudioCore pour CYNAPHOR ». Le code part du commit `fb2b7c3`.
+27 décembre 2026. Premier livrable de la fiche « Préparer CyAudioCore pour CYNAPHOR ». Le code part du commit `fb2b7c3`. Les modes Beats et Texture du besoin 8 s’y ajoutent.
 
 ## État des treize besoins
 
@@ -13,7 +13,7 @@
 | 5 | Appareils reliés à des canaux virtuels | Fait | Suites `virtualIo`, `virtualIoDrift`, `virtualIoHour` |
 | 6 | Sortie MIDI 1 à la date demandée | Absent | |
 | 7 | Synchronisation | Absent | |
-| 8 | Modes Beats et Texture, formats nommés | Absent | CyDSP fournit le calcul : formats nommés depuis la 0.6, `ClipStretch` depuis la 0.7 |
+| 8 | Modes Beats et Texture, formats nommés | Beats et Texture faits, formats nommés absents | Suite `clipModes`, avec CyDSP 0.7. Pour les formats nommés, CyDSP fournit le calcul depuis la 0.6 |
 | 9 | Source à vitesse libre | Absent | CyDSP 0.7 fournit le calcul : `VariableSpeedPlayer` |
 | 10 | Fin d’une note avant le relâchement | Absent | |
 | 11 | Échantillons lus depuis le disque | Absent | Peut s’appuyer sur `StreamService` |
@@ -37,6 +37,9 @@ Sans casser le code existant :
 
 - `BackgroundRecorder::prepare` a un paramètre facultatif de plus.
 - Une source dont le mode suit une carte garde trois pages de plus en mémoire.
+- `SourceStretchProcessor` a deux nouvelles méthodes virtuelles, `inputLookahead` et `reset`, avec une version par défaut : recompiler les clients.
+- `makeClipStretch` et `ClipStretchLimits` sont nouveaux.
+- Avec CyDSP 0.7, `beats` et `texture` sans `SourceStretchProvider` jouent au lieu de renvoyer `unsupported_format`. Un `SourceStretchProvider` donné reste prioritaire.
 
 ### À changer dans chaque projet
 
@@ -71,6 +74,7 @@ Dans ses tests, `host.prepare` doit recevoir les ports, et `ProcessView` se remp
 
 - **Besoin 2** : avec 7 aides, le bloc médian passe d’environ 2 800 µs à 400 µs. Pendant un rendu en arrière-plan, le plus long bloc est de 3 948 µs, pour 5 333 µs disponibles.
 - **Besoin 3** : 1 000 sources préparées et 200 lues ensemble avec 4 threads, sans trame manquante.
+- **Besoin 8** : préparer `beats` ou `texture` prend de 1 à 6 ms. Un cœur calcule environ 85 fois plus vite que la lecture. Un fichier stéréo à 48 kHz demande de 0,5 à 6 Mo jusqu’à la vitesse 4 et ±24 demi-tons, et 68 Mo pour `texture` à la vitesse 64 et ±48.
 - **Besoin 6** : absent, donc non mesuré.
 
 [Conditions et tableaux complets](SharedServices.fr.md#mesures)
@@ -86,6 +90,12 @@ Dans ses tests, `host.prepare` doit recevoir les ports, et `ProcessView` se remp
 | Windows x64, CyDSP 0.3.2 (`5aad486`), Core seul | 15 suites sur 15 |
 | Linux x64 sous WSL 2, GCC 13.3, CyDSP 0.7.0, sans Plugins | 30 suites sur 30 |
 | Linux x64, ThreadSanitizer, CyDSP 0.5.0 | Aucun accès concurrent dans `renderCrew`, `streamService`, `liveTimeMap` et `virtualIo` |
+
+**Besoin 8, Beats et Texture** : essais refaits ensuite, avec la suite `clipModes` en plus.
+
+- Windows x64 : 39 suites sur 39 avec CyDSP 0.7.0, 0.6.0, 0.5.0 et 0.4.7 publié ; 15 sur 15 pour Core seul avec la 0.3.2.
+- Sans Plugins, avec CyDSP 0.7.0 : 31 suites sous Linux x64, et 31 suites sous Windows avec AddressSanitizer.
+- Avant la 0.7, `clipModes` vérifie seulement que les deux modes sont annoncés comme indisponibles et refusés sans perdre la source en place.
 
 ThreadSanitizer a trouvé un vrai défaut, corrigé : `VirtualAudioIo::detach` pouvait libérer un appareil sans attendre correctement la fin du bloc en cours. Sur x86, l’effet était improbable ; il était possible sur ARM.
 
