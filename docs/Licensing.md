@@ -59,9 +59,12 @@ hashes: `sha256` for the archived file, `upstreamSha256` for the original.
   of its destructor, which ended the program. Its callbacks now return the failure to
   libFLAC and `appendFrames` reports it (CHOC wrapper).
 
-`choc_AudioFileFormat_Ogg.h`, in the same folder, differs in one place: chained streams may
-have different channel counts, and the reader took the count of the first one for all of
-them. A mono stream is now heard in every channel and extra channels are dropped.
+`choc_AudioFileFormat_Ogg.h`, in the same folder, differs in two places:
+
+- Chained streams may have different channel counts, and the reader took the count of the
+  first one for all of them. A mono stream is now heard in every channel and extra channels
+  are dropped.
+- The writer never freed its encoder after a failed write that throws, as with libstdc++.
 
 Updating CHOC would not have brought them: on 2026-12-22 its main branch still embeds
 libFLAC 1.3.1, and the pinned revision already contains the latest upstream change to this
