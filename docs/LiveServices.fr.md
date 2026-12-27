@@ -354,12 +354,15 @@ build/live-measures/Release/cyaudio_live_measurements.exe
 
 | CyDSP | Fourni par | Vérifié |
 | --- | --- | --- |
-| 0.6.0, `dfc5c8d` | Sources | Bibliothèque complète : 39 suites |
-| 0.7.0, `1506065` | Sources | Bibliothèque complète : 39 suites, paquet installé et déplacé. Linux x64 sans Plugins : 31 suites |
+| 0.6.0, `dfc5c8d` | Sources | Bibliothèque complète : 40 suites |
+| 0.7.0, `1506065` | Sources | Bibliothèque complète : 40 suites. Avant l’ajout de `beats` et `texture` : paquet installé et déplacé, et 31 suites sous Linux x64 sans Plugins |
 
 Ces résultats datent du 27 décembre 2026. À cette date, le dépôt public de CyDSP contenait encore la
 0.4.7. Les séries 0.3, 0.4 et 0.5 ne sont plus acceptées : elles n’ont pas les dispositions de canaux
 dont CyAudioCore se sert.
+
+Les modes `beats` et `texture` de `ReadAheadSource` demandent la 0.7. Avec la 0.6, ils sont annoncés
+comme indisponibles.
 
 **Recherche d’un paquet installé** — CMake essaie la série 0.7, puis la 0.6. Pour choisir la 0.6
 quand les deux sont installées, donnez `CyDSP_DIR` ou `-DCYAUDIOCORE_CYDSP_SERIES="0.6;0.7"`. Une

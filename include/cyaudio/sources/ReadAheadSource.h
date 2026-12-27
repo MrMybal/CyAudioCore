@@ -30,8 +30,8 @@ struct ReadAheadOptions {
     SourceStretchProvider* provider = nullptr; // Factory borrowed only during prepare.
     // One pitch curve per output channel, added to the pitch of the map; empty for none. Each
     // channel is then stretched alone, so the channels are no longer locked together: a sound
-    // common to both sides of a stereo file can move or lose level in mono. tonal and complex
-    // modes of the built-in stretch only.
+    // common to both sides of a stereo file can move or lose level in mono. Built-in tonal and
+    // complex modes only.
     std::vector<std::vector<SourcePitchPoint>> channelPitch;
     // Borrowed only during prepare. Without one, the source has its own thread, keeps its file
     // open and allocates its pages at once. With one, the service opens the file when the source

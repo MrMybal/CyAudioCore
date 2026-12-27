@@ -139,6 +139,7 @@ template <Sample T> struct ReadAheadSource<T>::State final : detail::StreamJob {
     std::atomic<std::int64_t> playAt{0};                 // When position 0 is played.
     // Control thread.
     SourceStretchInfo policy;
+    detail::ClipFit clipFit;
     std::uint32_t cueSerial = 0;
     bool cueWanted = false;
     // Audio consumer. After a short read the transport can retry at the end of the valid
@@ -552,7 +553,7 @@ template <Sample T> struct ReadAheadSource<T>::State final : detail::StreamJob {
             return plan->at(frame).sourceFrame != later->at(frame).sourceFrame;
         };
         // What is left to render continues the sound, unless the maps are already apart there.
-        if (active && (differs(next) || differs(next + shape.outputLatency)))
+        if (active && (differs(next) || differs(next + plan->reach.ahead)))
             engine->restart();
         plan = std::move(later);
         limit = never;
@@ -987,9 +988,9 @@ Status ReadAheadSource<T>::prepare(const std::filesystem::path& path,
                                              frames, options.backend);
             if (status != Status::ok)
                 return status;
-            shape.inputLatency = next->provider->inputLatency();
-            shape.outputLatency = next->provider->outputLatency();
-        } else if (shape.stretched()) {
+            shape.reach = {next->provider->inputLatency(), next->provider->outputLatency(),
+                           next->provider->inputLookahead()};
+        } else if (shape.stretched() && !shape.clip()) {
             status = detail::measureStretch(shape, *next->pools);
             if (status != Status::ok)
                 return status;
@@ -1016,7 +1017,8 @@ Status ReadAheadSource<T>::prepare(const std::filesystem::path& path,
                            std::min(total / options.durationRatio, double(shape.resampledFrames)),
                            options.pitchSemitones}};
             }
-            status = detail::makeSourcePlan(shape, points, options.channelPitch, *next->plan);
+            status = detail::makeSourcePlan(shape, *next->pools, points, options.channelPitch,
+                                            next->clipFit, *next->plan);
             if (status != Status::ok)
                 return status;
         }
@@ -1089,7 +1091,8 @@ Status ReadAheadSource<T>::setTimeMap(
         return Status::invalid_argument;
     try {
         auto next = std::make_unique<SourcePlan>();
-        const auto status = detail::makeSourcePlan(s.shape, points, channelPitch, *next);
+        const auto status =
+            detail::makeSourcePlan(s.shape, *s.pools, points, channelPitch, s.clipFit, *next);
         if (status != Status::ok)
             return status;
         if (s.shape.repitch()) { // Its filter takes long to compute: not on the worker.

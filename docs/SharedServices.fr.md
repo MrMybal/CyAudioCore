@@ -82,6 +82,7 @@ L’ancienne carte joue jusqu’à ce que la nouvelle soit prête, puis un court
 - Après un saut, la source joue toujours la dernière carte.
 - `info().frames` donne la nouvelle longueur dès que la carte est acceptée.
 - Le mode de la source doit suivre une carte. Sinon, `setTimeMap` renvoie `unsupported_format`.
+- En modes `beats` et `texture`, une carte qui demande une vitesse ou une hauteur bien plus grande change de processeur de calcul, avec un fondu. Une carte trop exigeante est refusée tout de suite, pas pendant la lecture.
 - `channelPitch` ajoute une courbe de hauteur par canal. Les canaux sont alors étirés séparément : un son commun aux deux côtés peut se déplacer ou perdre du niveau en mono.
 
 ## Relier des appareils à des canaux virtuels
@@ -169,6 +170,7 @@ Les tests n’utilisent aucun appareil réel. Les chemins audio y sont surveill�
 | Mêmes échantillons de 0 à 8 aides, par pistes et dans un graphe partagé ; interruption ; deux équipes à la fois | `renderCrew` |
 | 1 000 sources, 200 lues ensemble, nombre de threads constant, limite de mémoire, urgence, sauts et boucles courtes, disque lent simulé, enregistrement | `streamService` |
 | Ancrage déplacé 100 fois pendant la lecture ; saut identique, bit pour bit, à une source préparée avec la dernière carte | `liveTimeMap` |
+| Modes `beats` et `texture` : courbes de vitesse et de hauteur, boucles, fin du son, même résultat que CyDSP | `clipModes` |
 | Liaisons, rampes, appareil perdu puis revenu, horloge perdue, threads réels | `virtualIo` |
 | Horloges écartées de −200 à 200 ppm, à 44,1, 48 et 96 kHz | `virtualIoDrift` |
 | Une heure simulée à 200 ppm, avec 1 ms d’irrégularité | `virtualIoHour` |

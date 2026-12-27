@@ -88,7 +88,8 @@ Production tests and measurements remain opt-in. See [Plugin contracts](Plugins.
 
 LV2 and JSFX hosting are now built in; see [Plugin contracts](Plugins.md).
 AU remains unimplemented. AAX hosting requires rights clarification with Avid.
-Beats/texture source policies likewise require an application-specific provider.
+Beats/texture source policies are built in with CyDSP 0.7 or later; a provider can
+still replace them.
 APP-001/003/004 are application shell/model/routing migrations in the supplied
 report; CyDAW remains untouched. Desktop Linux/macOS, Windows ARM64 execution,
 native SVE, physical audio/MIDI2 and compatibility with real third-party plugins

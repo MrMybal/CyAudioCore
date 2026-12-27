@@ -11,10 +11,14 @@ CyDSP, Core, les applications et les processus hôtes de plugins.
 
 ## Validation du 27 décembre 2026
 
-- **Windows x64 Release** : 39 suites sur 39 avec la 0.7.0, et 39 sur 39 avec la 0.6.0 (`dfc5c8d`).
-  Avec la 0.7.0, les suites ont aussi tourné sous AddressSanitizer, avant le retrait des anciennes
-  séries. Le paquet a été installé, déplacé, puis utilisé par un projet séparé.
-- **Linux x64** (WSL 2, GCC 13.3), sans Plugins : 31 suites avec la 0.7.0.
+CyDSP 0.7.0 fournit aussi `ClipStretch`, dont CyAudioCore se sert pour les modes `beats` et `texture`
+de `ReadAheadSource`. Avec la 0.6, ces deux modes sont annoncés comme indisponibles et le reste ne
+change pas.
+
+- **Windows x64 Release** : 40 suites sur 40 avec la 0.7.0, et 40 sur 40 avec la 0.6.0 (`dfc5c8d`).
+- **Avant la réunion avec `beats` et `texture`** : paquet installé, déplacé, puis utilisé par un
+  projet séparé ; suites passées sous AddressSanitizer avec la 0.7.0.
+- **Linux x64** (WSL 2, GCC 13.3), sans Plugins : 31 suites avec la 0.7.0, avant cette réunion.
 - **Versions refusées** : un paquet 0.5 ou 0.8, et un dossier de sources 0.5.
 
 ## Validation du 26 décembre 2026

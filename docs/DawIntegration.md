@@ -278,9 +278,20 @@ describes absolute source positions and pitch curves; unsupported controls are
 rejected without clamping. Seek history and optional conservative tails are
 explicit in SourceStretchInfo. Ordinary native-rate playback keeps exact copying.
 
-Beats/texture require SourceStretchProvider to retain application-specific
-algorithms. The returned processor is owned/driven by the source worker, with
-latency/prime and curve contracts. No CyDAW algorithm is copied and identical
-sound is not claimed. An absent provider returns unsupported_format.
+Beats and texture are built in with CyDSP 0.7 or later (`cydsp::ClipStretch`).
+Beats cuts the sound at its attacks and plays each slice as it is, from where the
+map puts its attack. Texture draws long windows with random phases, for pads and
+noises. Both follow speed and pitch curves, from 1/64 to 64 and ±48 semitones, but
+have no formant control and no pitch per channel. Their memory follows the speed
+and pitch that the map asks for, in steps: 0.5 to 6 MB for a stereo source up to 4
+times and ±24 semitones, about 70 MB at 48 kHz for texture at 64 times and ±48. With
+CyDSP 0.6, `sourceStretchCapabilities(mode).available` is false and prepare
+returns unsupported_format.
+
+SourceStretchProvider replaces the built-in algorithm of any mode with that of an
+application. The returned processor is owned/driven by the source worker, with
+latency/prime and curve contracts. `makeClipStretch` gives the built-in one, for an
+application with its own reader. No CyDAW algorithm is copied and identical sound
+is not claimed.
 APP-001/003/004 remain application shell/model/routing migration as stated in
 the supplied report; CyDAW and its existing algorithms are not modified here.

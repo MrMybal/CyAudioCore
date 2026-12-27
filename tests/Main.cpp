@@ -22,6 +22,7 @@ void pcmProxyRegression(); void metadataRegression(); void dawFilesRegression();
 #if defined(CYAUDIOCORE_TEST_SOURCES)
 void sourcesRegression(); void sourcePolicyRegression(); void streamServiceRegression(); void liveTimeMapRegression();
 void channelFormatsRegression();
+void clipModesRegression();
 #endif
 #if defined(CYAUDIOCORE_TEST_PLUGINS)
 void pluginSleepRegression(const std::filesystem::path&);
@@ -64,6 +65,7 @@ const Suite suites[] = {
  {"sources", &plain<&sourcesRegression>}, {"sourcePolicy", &plain<&sourcePolicyRegression>},
  {"streamService", &plain<&streamServiceRegression>}, {"liveTimeMap", &plain<&liveTimeMapRegression>},
  {"channelFormats", &plain<&channelFormatsRegression>},
+ {"clipModes", &plain<&clipModesRegression>},
 #endif
 #if defined(CYAUDIOCORE_TEST_PLUGINS)
  {"pluginSleep", &pluginSleepRegression}, {"plugin", &pluginRegression}, {"openPlugin", &openPluginRegression}, {"vstPlugin", &vstPluginRegression},

@@ -143,6 +143,50 @@ template <Sample T> void sources(const Folder& folder) {
                                from51to2[out][in], 5e-3),
                         "the centre is heard after resampling and repitch");
     }
+    // The stretching modes work on the converted channels: as a file that was already in stereo.
+    constexpr std::size_t length = 24000;
+    const auto channel = [](std::size_t ch, std::size_t i) {
+        const auto t = double(i) / 48000, since = std::fmod(t, .125);
+        return .2 * std::exp(-since * 30) *
+               std::sin(t * 2 * std::numbers::pi * 110 * double(ch + 2));
+    };
+    const auto wide = folder.root / "hits-6.wav", narrow = folder.root / "hits-2.wav";
+    if (!std::filesystem::exists(wide)) {
+        writeFile(wide, 6, length, channel);
+        writeFile(narrow, 2, length, [&](std::size_t out, std::size_t i) {
+            double sum = 0;
+            for (std::size_t in = 0; in < 6; ++in)
+                sum += from51to2[out][in] * channel(in, i);
+            return sum;
+        });
+    }
+    for (const auto mode :
+         {SourceStretchMode::complex, SourceStretchMode::beats, SourceStretchMode::texture}) {
+        if (!sourceStretchCapabilities(mode).available)
+            continue;
+        std::array<AudioBuffer<T>, 2> sounds;
+        for (std::size_t i = 0; i < 2; ++i) {
+            auto options = to(2);
+            options.mode = mode;
+            options.durationRatio = 1.5;
+            options.pages = 40;
+            ReadAheadSource<T> source;
+            ok(source.prepare(i ? narrow : wide, options));
+            ok(sounds[i].resize(2, length));
+            ok(source.prefill(0, length));
+            std::size_t got = 0;
+            ok(source.readAt(0, sounds[i].block(), got));
+            require(got == length, "the stretched sound is read at once");
+        }
+        double loudest = 0, apart = 0;
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            for (std::size_t i = 0; i < length; ++i) {
+                const auto a = double(sounds[0].block().channel(ch)[i]);
+                loudest = std::max(loudest, std::abs(a));
+                apart = std::max(apart, std::abs(a - double(sounds[1].block().channel(ch)[i])));
+            }
+        require(loudest > .05 && apart < 1e-4, "5.1 to stereo, then stretched");
+    }
     // A format that the sound does not have.
     ReadAheadSource<T> source;
     for (const auto& options : {to(2, surround71), to(2, {}, surround51), to(2, stereo, stereo),

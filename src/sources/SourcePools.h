@@ -3,6 +3,7 @@
 // same one. A sinc table takes half a megabyte and milliseconds to compute; only one per thread
 // is in use at a time, whatever the number of sources.
 #include "cyaudio/core/DspTypes.h"
+#include "cyaudio/sources/SourceStretch.h"
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -68,9 +69,21 @@ struct StretchKey {
     CpuBackend backend = CpuBackend::automatic;
     bool operator==(const StretchKey&) const = default;
 };
+// Of the built-in beats and texture.
+struct ClipKey {
+    SourceStretchMode mode = SourceStretchMode::beats;
+    double rate = 0, maximumSpeed = 0, maximumPitch = 0;
+    std::size_t frames = 0, channels = 0;
+    CpuBackend backend = CpuBackend::automatic;
+    bool operator==(const ClipKey&) const = default;
+};
+template <Sample T> struct ClipVoice {
+    std::unique_ptr<SourceStretchProcessor<T>> stretch;
+};
 template <Sample T> struct SourcePools {
     PreparedPool<ConverterKey, SincInterpolator<T>> converters{8};
     PreparedPool<StretchKey, TimeStretch<T>> stretches{16};
+    PreparedPool<ClipKey, ClipVoice<T>> clips{8};
     Status converter(const ConverterKey& key,
                      std::unique_ptr<SincInterpolator<T>>& result) noexcept {
         return converters.borrow(key, result, [&](SincInterpolator<T>& made) {

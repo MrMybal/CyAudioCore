@@ -11,7 +11,7 @@ complete DocData folder.
 | CyAudioCore::Core | MIDI1/SMF/MPE/UMP/MIDI-CI/property services, synthesis orchestration, memory sources, transport/time maps, live event routing, commands/feedback, replaceable modules with several audio ports, audio thread crew |
 | CyAudioCore::Files | Codecs, metadata, editing PCM proxy, waveform/IR assets, instrument presets/loading |
 | CyAudioCore::Devices | Audio/MIDI devices, device/connection managers, several devices joined to virtual channels, and native MIDI2 transports |
-| CyAudioCore::Sources | File read-ahead with a time map that can change during playback, stretching integration, background recording, a few threads shared by many files; requires Files |
+| CyAudioCore::Sources | File read-ahead with a time map that can change during playback, stretching integration (beats and texture with CyDSP 0.7), background recording, a few threads shared by many files; requires Files |
 | CyAudioCore::Plugins | CLAP/VST3/LV2/JSFX hosts, native editor contract and separate-process workers |
 
 Every target consumes public CyDSP declarations. The application chooses its UI,

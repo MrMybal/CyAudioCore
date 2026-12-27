@@ -5,12 +5,19 @@
 #include "cyaudio/io/AudioFile.h"
 #include "cyaudio/sources/ReadAheadSource.h"
 #include "cydsp/processors/ChannelMatrix.h"
+#include <cmath>
 #include <filesystem>
 #include <limits>
 #include <memory>
 #include <span>
 #include <vector>
 namespace cyaudio::detail {
+// How far a stretch processor reads around the frame it plays: source frames before it to start
+// there, and the source up to where the map stands `ahead` output frames later, plus `lookahead`
+// source frames.
+struct StretchReach {
+    std::size_t past = 0, ahead = 0, lookahead = 0;
+};
 // Chosen at preparation, the same for every time map.
 struct SourceShape {
     std::filesystem::path path;
@@ -25,19 +32,30 @@ struct SourceShape {
     double formant = 1, tonalityLimit = 0;
     bool cheaper = false, external = false;
     CpuBackend backend = CpuBackend::automatic;
-    std::size_t inputLatency = 0, outputLatency = 0; // Of the stretch processor.
+    StretchReach reach; // Of the stretch processor, when it does not depend on the map.
     [[nodiscard]] bool repitch() const noexcept {
         return mode == SourceStretchMode::repitch && !external;
+    }
+    // The built-in beats and texture, whose memory depends on the map.
+    [[nodiscard]] bool clip() const noexcept {
+        return (mode == SourceStretchMode::beats || mode == SourceStretchMode::texture) &&
+               !external;
     }
     [[nodiscard]] bool stretched() const noexcept {
         return mode != SourceStretchMode::none && !repitch();
     }
 };
+struct ClipFit {
+    ClipStretchLimits limits{0, 0};
+    StretchReach reach;
+};
 struct SourcePlan {
     SourceTimeMap map;
     std::vector<SourceTimeMap> pitch; // One per channel or none; only their pitch is used.
     SourceStretchInfo policy;
-    std::uint64_t frames = 0;    // Timeline and tail.
+    std::uint64_t frames = 0;       // Timeline and tail.
+    ClipStretchLimits limits{0, 0}; // Of the built-in beats and texture.
+    StretchReach reach;
     std::size_t inputFrames = 0; // The most one call reads ahead of the stretch or converter.
     double step = 1;             // Largest advance in the file per output frame, for repitch.
     std::uint64_t from = 0;      // First frame it applies to; ReadAheadSource::soon otherwise.
@@ -47,13 +65,19 @@ struct SourcePlan {
         (void)map.evaluate(double(frame), p);
         return p;
     }
+    // Where the source must be read to, for the output before this frame.
+    [[nodiscard]] std::uint64_t sourceEnd(std::uint64_t outputEnd) const noexcept {
+        return std::uint64_t(std::floor(at(outputEnd + reach.ahead).sourceFrame)) + reach.lookahead;
+    }
 };
 struct FrameRange {
     std::uint64_t first = 0, end = 0;
 };
-// May throw std::bad_alloc or std::length_error.
-Status makeSourcePlan(const SourceShape&, std::span<const SourceTimePoint>,
-                      std::span<const std::vector<SourcePitchPoint>>, SourcePlan&);
+// Control thread. fit is that of the plan before, and becomes that of this one: it is measured
+// again only when it changes. May throw std::bad_alloc or std::length_error.
+template <Sample T>
+Status makeSourcePlan(const SourceShape&, SourcePools<T>&, std::span<const SourceTimePoint>,
+                      std::span<const std::vector<SourcePitchPoint>>, ClipFit& fit, SourcePlan&);
 // The frames that the two plans play differently; empty when there are none.
 FrameRange sourcePlanDifference(const SourceShape&, const SourcePlan&, const SourcePlan&) noexcept;
 template <Sample T> class SourceEngine {
@@ -91,8 +115,13 @@ template <Sample T> class SourceEngine {
     [[nodiscard]] std::size_t chunk() const noexcept;
     [[nodiscard]] StretchKey voiceKey(bool perChannel) const noexcept;
     [[nodiscard]] ConverterKey rateKey() const noexcept;
+    Status clip(const ClipStretchLimits&) noexcept;
     Status voices(bool perChannel) noexcept;
     void returnVoices() noexcept;
+    // The one that follows the map by itself: the provider's, or the built-in beats and texture.
+    [[nodiscard]] SourceStretchProcessor<T>* processor() const noexcept {
+        return clip_ ? clip_->stretch.get() : provider_;
+    }
     Status decode(std::uint64_t first, AudioBlock<T> out) noexcept;
     Status mapped(std::uint64_t first, AudioBlock<T> out) noexcept;
     Status repitch(const SourcePlan&, std::uint64_t first, AudioBlock<T> out) noexcept;
@@ -108,12 +137,22 @@ template <Sample T> class SourceEngine {
     AudioBuffer<T> input_, decoded_, stretchInput_, repitchInput_, repitchOutput_;
     std::vector<double> positions_;
     std::vector<Voice> voices_;
+    std::unique_ptr<ClipVoice<T>> clip_;
+    ClipKey clipKey_;
     std::unique_ptr<SincInterpolator<T>> converter_; // While a call runs; then in the pool.
     std::uint64_t next_ = std::numeric_limits<std::uint64_t>::max(), cursor_ = 0;
     bool open_ = false, perChannel_ = false;
 };
 // The latencies of the built-in stretch for this shape; zero in the other modes.
 template <Sample T> Status measureStretch(SourceShape&, SourcePools<T>&) noexcept;
+extern template Status makeSourcePlan<float>(const SourceShape&, SourcePools<float>&,
+                                             std::span<const SourceTimePoint>,
+                                             std::span<const std::vector<SourcePitchPoint>>,
+                                             ClipFit&, SourcePlan&);
+extern template Status makeSourcePlan<double>(const SourceShape&, SourcePools<double>&,
+                                              std::span<const SourceTimePoint>,
+                                              std::span<const std::vector<SourcePitchPoint>>,
+                                              ClipFit&, SourcePlan&);
 extern template class SourceEngine<float>;
 extern template class SourceEngine<double>;
 extern template Status measureStretch<float>(SourceShape&, SourcePools<float>&) noexcept;
