@@ -4,7 +4,7 @@ title: Compiler et lier
 description: Installer les bibliothèques statiques et rendre un premier bloc.
 section: Guides
 order: 1
-sourceRevision: 9
+sourceRevision: 10
 parent: overview
 previous: overview
 next: quickstart
@@ -17,7 +17,7 @@ Après l’installation, suivez [Premier bloc audio](doc:quickstart) pour compil
 
 ## Prérequis {#requirements}
 
-Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x ou 0.4.x (minimum 0.3.0). Obtenez CyDSP séparément. La compilation de référence utilise [CyDSP 0.4.7 à la révision `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
+Utilisez CMake 3.24+, un compilateur C++20 et CyDSP 0.3.x à 0.7.x (minimum 0.3.0). Obtenez CyDSP séparément. La compilation de référence utilise [CyDSP 0.4.7 à la révision `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
 
 Le paquet installé de Core demande la version exacte de CyDSP utilisée pour le compiler. Utilisez des en-têtes, des archives statiques, un runtime C++ et une architecture cible cohérents dans toute l’application.
 

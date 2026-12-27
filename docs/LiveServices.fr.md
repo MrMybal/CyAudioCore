@@ -354,21 +354,25 @@ build/live-measures/Release/cyaudio_live_measurements.exe
 
 | CyDSP | Fourni par | Vérifié |
 | --- | --- | --- |
-| 0.3.2, `5aad486` | Sources | Core seul : 13 suites et l’exemple |
-| 0.4.7, `478a171`, révision publiée | Sources | Core seul : 13 suites et l’exemple |
+| 0.3.2, `5aad486` | Sources | Core seul : 15 suites |
+| 0.4.7, `478a171`, révision publiée | Sources | Bibliothèque complète : 38 suites |
 | 0.4.7, `5e932d5` | Sources | Bibliothèque complète : 31 suites, paquet installé et déplacé |
 | 0.4.7, `5e932d5` | Paquet installé | Core seul : 13 suites, puis installation et consommateur |
 | 0.5.0, `c82cb40` | Sources | Bibliothèque complète : 38 suites, paquet installé et déplacé |
 | 0.6.0, `dfc5c8d` | Sources | Bibliothèque complète : 38 suites |
+| 0.7.0, `1506065` | Sources | Bibliothèque complète : 38 suites, aussi avec AddressSanitizer ; paquet installé et déplacé. Linux x64 sans Plugins : 30 suites |
 
-Les révisions `5e932d5` et `c82cb40` n’étaient pas encore publiées le 26 décembre 2026.
-Les 38 suites datent du 27 décembre 2026 ; les lignes plus anciennes n’ont pas été refaites.
+Le 27 décembre 2026, `478a171` était la dernière révision publiée de CyDSP. Tous ces résultats
+datent de ce jour, sauf les deux lignes `5e932d5`, plus anciennes et non refaites.
 
-**Recherche d’un paquet installé** — CMake essaie les séries 0.4, 0.3, 0.5 puis 0.6. Installer
-CyDSP 0.5 ou 0.6 à côté d’une autre série ne change donc rien. Pour le choisir, donnez `CyDSP_DIR`
-ou `-DCYAUDIOCORE_CYDSP_SERIES="0.6;0.5;0.4;0.3"`. Une série absente de la liste est refusée.
+**Recherche d’un paquet installé** — CMake essaie les séries 0.4, 0.3, 0.5, 0.6 puis 0.7. Installer
+CyDSP 0.7 à côté d’une série plus ancienne ne change donc rien. Pour le choisir, donnez `CyDSP_DIR`
+ou `-DCYAUDIOCORE_CYDSP_SERIES="0.7;0.6;0.5;0.4;0.3"`. Une série absente de la liste est refusée.
 
-Ce choix, et le refus d’une série 0.7, ont été vérifiés avec des paquets factices qui ne
+Un dossier de compilation déjà configuré garde l’ancienne liste dans son cache. S’il refuse un
+paquet 0.7, donnez-lui cette option une fois.
+
+Ce choix, et le refus d’une série 0.8, ont été vérifiés avec des paquets factices qui ne
 contiennent qu’un numéro de version : ils prouvent la recherche, pas la compatibilité du code.
 
 **Core installé** — Il exige toujours la version exacte de CyDSP avec laquelle il a été
@@ -383,8 +387,7 @@ python scripts/validate_live_package.py --build-dir build/live-tests
 `SynthVoiceRenderer` et `SynthVoiceInfo` ont chacun un membre de plus. Une
 initialisation par accolades de `SynthVoiceRenderer` reste valable : le nouveau membre vaut 1.
 
-**Non testé** : Windows x86 et ARM64, Android, macOS, et sous Linux les modules Files,
-Devices, Sources et Plugins.
+**Non testé** : Windows x86 et ARM64, Android, macOS, et Plugins sous Linux.
 
 ## Intégrer CyAPL et CyDAW
 

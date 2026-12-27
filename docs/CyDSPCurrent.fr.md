@@ -13,6 +13,20 @@ mais la disposition en mémoire de `Fir` et d’`Adsr` ainsi que le lissage expo
 dans `DspMath.h` ont changé depuis la 0.4.7 initiale. Recompilez ensemble CyDSP,
 Core, les applications et les processus hôtes de plugins.
 
+## Validation du 27 décembre 2026
+
+CyAudioCore accepte **CyDSP 0.7.0** (`1506065`) sans changement de code. Cette version ajoute des
+traitements et ne retire aucune fonction. CyAudioCore n’utilise pas encore ces ajouts.
+
+- **Windows x64 Release** : 38 suites sur 38 avec la 0.7.0, aussi avec AddressSanitizer. Le paquet
+  a été installé, déplacé, puis utilisé par un projet séparé.
+- **Linux x64** (WSL 2, GCC 13.3), sans Plugins : 30 suites sur 30 avec la 0.7.0.
+- **Versions plus anciennes** : 38 suites avec la 0.4.7 publiée (`478a171`), et 15 suites avec la
+  0.3.2 (`5aad486`) pour Core seul.
+
+La référence reste la 0.4.7 à la révision `478a171`, car la 0.7.0 n’était pas publiée à cette date.
+Pour l’utiliser, donnez son dossier dans `CYAUDIOCORE_CYDSP_SOURCE_DIR` ou son paquet dans `CyDSP_DIR`.
+
 ## Validation du 26 décembre 2026
 
 Sous Windows x64 Release, la bibliothèque complète passe ses **31 suites** avec CyDSP 0.4.7
@@ -169,7 +183,7 @@ Les quatorze composants de services et leurs notices dans Core sont inchangés.
 ## Versions CMake et ABI
 
 Le minimum compatible reste **CyDSP 0.3.0**. La recherche d’un paquet installé
-essaie les branches 0.4, 0.3, 0.5 puis 0.6. `CYAUDIOCORE_CYDSP_SERIES` change cet ordre et
+essaie les branches 0.4, 0.3, 0.5, 0.6 puis 0.7. `CYAUDIOCORE_CYDSP_SERIES` change cet ordre et
 `CyDSP_DIR` désigne un paquet précis. Le checkout explicite
 `CYAUDIOCORE_CYDSP_SOURCE_DIR` reste utilisable.
 

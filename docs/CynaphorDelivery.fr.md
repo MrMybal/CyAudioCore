@@ -13,8 +13,8 @@
 | 5 | Appareils reliés à des canaux virtuels | Fait | Suites `virtualIo`, `virtualIoDrift`, `virtualIoHour` |
 | 6 | Sortie MIDI 1 à la date demandée | Absent | |
 | 7 | Synchronisation | Absent | |
-| 8 | Modes Beats et Texture, formats nommés | Absent | CyDSP 0.6 fournit les conversions entre formats nommés |
-| 9 | Source à vitesse libre | Absent | |
+| 8 | Modes Beats et Texture, formats nommés | Absent | CyDSP fournit le calcul : formats nommés depuis la 0.6, `ClipStretch` depuis la 0.7 |
+| 9 | Source à vitesse libre | Absent | CyDSP 0.7 fournit le calcul : `VariableSpeedPlayer` |
 | 10 | Fin d’une note avant le relâchement | Absent | |
 | 11 | Échantillons lus depuis le disque | Absent | Peut s’appuyer sur `StreamService` |
 | 12 | Cache de spectrogramme | Absent | |
@@ -81,15 +81,17 @@ Dans ses tests, `host.prepare` doit recevoir les ports, et `ProcessView` se remp
 | --- | --- |
 | Windows x64, MSVC 19.40, CyDSP 0.5.0 (`c82cb40`) | 38 suites sur 38 ; paquet installé, déplacé et utilisé par un projet séparé |
 | Windows x64, CyDSP 0.6.0 (`dfc5c8d`) | 38 suites sur 38 |
-| Windows x64, AddressSanitizer | 38 suites sur 38 |
-| Linux x64 sous WSL 2, GCC 13.3, sans Plugins | 29 suites sur 30 ; `io` échoue, voir plus bas |
-| Linux x64, ThreadSanitizer | Aucun accès concurrent dans `renderCrew`, `streamService`, `liveTimeMap` et `virtualIo` |
+| Windows x64, CyDSP 0.7.0 (`1506065`) | 38 suites sur 38, aussi avec AddressSanitizer ; paquet installé, déplacé et utilisé par un projet séparé |
+| Windows x64, CyDSP 0.4.7 publié (`478a171`) | 38 suites sur 38 |
+| Windows x64, CyDSP 0.3.2 (`5aad486`), Core seul | 15 suites sur 15 |
+| Linux x64 sous WSL 2, GCC 13.3, CyDSP 0.7.0, sans Plugins | 30 suites sur 30 |
+| Linux x64, ThreadSanitizer, CyDSP 0.5.0 | Aucun accès concurrent dans `renderCrew`, `streamService`, `liveTimeMap` et `virtualIo` |
 
 ThreadSanitizer a trouvé un vrai défaut, corrigé : `VirtualAudioIo::detach` pouvait libérer un appareil sans attendre correctement la fin du bloc en cours. Sur x86, l’effet était improbable ; il était possible sur ARM.
 
-**Non vérifié** : matériel audio réel, macOS, ARM, Windows 32 bits, disque froid, et CyDSP plus ancien que la 0.5.0 avec ce code.
+**Non vérifié** : matériel audio réel, macOS, ARM, Windows 32 bits et disque froid.
 
-**Défaut trouvé, non corrigé** : sous Linux, une écriture FLAC qui échoue arrête le programme, comme le montre la suite `io`. Un disque plein pourrait donc avoir le même effet. L’écrivain FLAC de CHOC lève une exception dans son destructeur. Ce code n’a pas changé dans cette livraison.
+**Défauts trouvés pendant ces essais, corrigés depuis** : sous Linux, une écriture FLAC ratée, par exemple sur un disque plein, arrêtait le programme, et une écriture Ogg Vorbis ratée laissait la mémoire de l’encodeur occupée. `AudioFileWriter` renvoie maintenant `io_error` dans les deux cas. [Corrections locales](Licensing.md#local-corrections-to-chocs-flac-and-ogg-headers)
 
 ## Code repris de CyDaw
 

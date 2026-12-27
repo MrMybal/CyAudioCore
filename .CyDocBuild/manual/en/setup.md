@@ -4,7 +4,7 @@ title: Build and link
 description: Install the static libraries and render your first block.
 section: Guides
 order: 1
-revision: 9
+revision: 10
 parent: overview
 previous: overview
 next: quickstart
@@ -15,7 +15,7 @@ After installation, follow [First audio block](doc:quickstart) to compile and ru
 
 ## Requirements {#requirements}
 
-Use CMake 3.24+, a C++20 compiler and CyDSP 0.3.x or 0.4.x (minimum 0.3.0). Obtain CyDSP separately. The reference build uses [CyDSP 0.4.7 at `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
+Use CMake 3.24+, a C++20 compiler and CyDSP 0.3.x to 0.7.x (minimum 0.3.0). Obtain CyDSP separately. The reference build uses [CyDSP 0.4.7 at `478a171`](https://github.com/MrMybal/CyDSP/tree/478a1715ad2cb8857eb67b3444c92640e577c6b8).
 
 The installed Core package requests the exact CyDSP version used to build it. Keep headers, static archives, C++ runtime and target architecture consistent across your application.
 

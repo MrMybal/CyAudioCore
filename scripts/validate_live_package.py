@@ -83,7 +83,7 @@ def configure(name, prefixes, *options):
 
 
 def discovery():
-    dsp = {v: stand_in(v) for v in ('0.2.9', '0.3.9', '0.4.9', '0.5.0', '0.6.0', '0.7.0')}
+    dsp = {v: stand_in(v) for v in ('0.2.9', '0.3.9', '0.4.9', '0.5.0', '0.6.0', '0.7.0', '0.8.0')}
     located = lambda v: '-DCyDSP_DIR='+(dsp[v]/'lib/cmake/CyDSP').as_posix()
     cases = [  # name, visible packages, options, selected version or None
         ('only-0.5', ['0.5.0'], [], '0.5.0'),
@@ -94,10 +94,13 @@ def discovery():
         ('0.5-asked-by-location', ['0.4.9'], [located('0.5.0')], '0.5.0'),
         ('only-0.6', ['0.6.0'], [], '0.6.0'),
         ('0.6-beside-0.5', ['0.6.0', '0.5.0'], [], '0.5.0'),
-        ('only-0.7', ['0.7.0'], [], None),
+        ('only-0.7', ['0.7.0'], [], '0.7.0'),
+        ('0.7-beside-0.6', ['0.7.0', '0.6.0'], [], '0.6.0'),
+        ('only-0.8', ['0.8.0'], [], None),
         ('only-0.2', ['0.2.9'], [], None),
         ('0.6-asked-by-location', ['0.4.9'], [located('0.6.0')], '0.6.0'),
-        ('0.7-asked-by-location', ['0.4.9'], [located('0.7.0')], None)]
+        ('0.7-asked-by-location', ['0.4.9'], [located('0.7.0')], '0.7.0'),
+        ('0.8-asked-by-location', ['0.4.9'], [located('0.8.0')], None)]
     with ThreadPoolExecutor(a.jobs) as pool:
         results = list(pool.map(lambda c: configure(c[0], [dsp[v] for v in c[1]], *c[2]), cases))
     for (name, _, _, wanted), (code, text) in zip(cases, results):
@@ -105,7 +108,7 @@ def discovery():
         if wanted:
             expect('discovery '+name+' selects '+wanted, not code and found and found[1] == wanted, text)
         else:
-            expect('discovery '+name+' is refused', code and '0.4;0.3;0.5;0.6' in text, text)
+            expect('discovery '+name+' is refused', code and '0.4;0.3;0.5;0.6;0.7' in text, text)
     code, text = configure('0.5-asked-by-location', [dsp['0.4.9']])
     expect('a second configuration keeps the choice', not code and 'CyDSP 0.5.0' in text, text)
 
