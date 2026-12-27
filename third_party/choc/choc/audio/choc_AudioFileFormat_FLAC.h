@@ -26,6 +26,8 @@
 //      instead of reading the missing ones through null pointers;
 //    - the FLACWriter constructor stops when libFLAC refuses the format, instead of using the
 //      encoder it has just deleted;
+//    - the FLACWriter callbacks return a failed write to libFLAC, and appendFrames reports it,
+//      instead of throwing through the encoder and out of the destructor;
 //    - seek_to_absolute_sample_ no longer asserts on the last frame before there is one, when
 //      the search starts inside the last frame of the file;
 //    - FLAC__bitreader_read_rice_signed_block has the bounds check of libFLAC 1.3.4
@@ -17867,7 +17869,9 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
                         }
                     }
 
-                    FLAC__stream_encoder_process (encoder, cacheChannels.data(), (unsigned) framesThisTime);
+                    // CyAudioCore: the callbacks return their failures, and the encoder cannot go on after one.
+                    if (! FLAC__stream_encoder_process (encoder, cacheChannels.data(), (unsigned) framesThisTime))
+                        return false;
 
                     framesToDo -= framesThisTime;
                     source = source.fromFrame (framesThisTime);
@@ -17953,13 +17957,31 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
 
         static flac::FLAC__StreamEncoderTellStatus encodeTellCallback (const flac::FLAC__StreamEncoder*, flac::FLAC__uint64* absolute_byte_offset, void* context)
         {
-            *absolute_byte_offset = static_cast<flac::FLAC__uint64> (static_cast<FLACWriter*> (context)->stream->tellp());
-            return flac::FLAC__STREAM_ENCODER_TELL_STATUS_OK;
+            // CyAudioCore: after a failed write tellp() throws with libstdc++, and returns -1 with
+            // others. The destructor gets here too, where an exception ends the program.
+            auto& s = *static_cast<FLACWriter*> (context)->stream;
+
+            try
+            {
+                *absolute_byte_offset = static_cast<flac::FLAC__uint64> (s.tellp());
+
+                if (! s.fail())
+                    return flac::FLAC__STREAM_ENCODER_TELL_STATUS_OK;
+            }
+            catch (...) {}
+
+            return flac::FLAC__STREAM_ENCODER_TELL_STATUS_ERROR;
         }
 
         static void metadataCallback (const flac::FLAC__StreamEncoder*, const flac::FLAC__StreamMetadata* metadata, void* context)
         {
-            static_cast<FLACWriter*> (context)->writeStreamInfo (metadata->data.stream_info);
+            // CyAudioCore: only the destructor gets here, so a seekp() that fails must not throw. libFLAC
+            // takes no result from this callback: the stream keeps the failure for its owner.
+            try
+            {
+                static_cast<FLACWriter*> (context)->writeStreamInfo (metadata->data.stream_info);
+            }
+            catch (...) {}
         }
 
         bool write (const void* data, size_t size)
@@ -17967,7 +17989,8 @@ struct FLACAudioFileFormat<supportWriting>::Implementation
             try
             {
                 stream->write (static_cast<const char*> (data), static_cast<std::streamsize> (size));
-                return true;
+                // CyAudioCore: a failed write only sets badbit, which is not in the exception mask.
+                return ! stream->fail();
             }
             catch (...) {}
 

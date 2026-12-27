@@ -42,7 +42,7 @@ miniaudio, CHOC JSON internally and an original bounded SPSC queue.
 ### Local corrections to CHOC's FLAC and Ogg headers
 
 `third_party/choc/choc/audio/choc_AudioFileFormat_FLAC.h` differs from the pinned CHOC
-revision in six places, marked `CyAudioCore:` in the file. The manifest records both
+revision in seven places, marked `CyAudioCore:` in the file. The manifest records both
 hashes: `sha256` for the archived file, `upstreamSha256` for the original.
 
 - The reader kept the wrong block after a seek (CHOC wrapper).
@@ -55,6 +55,9 @@ hashes: `sha256` for the archived file, `upstreamSha256` for the original.
   holds fewer, and read through invalid pointers (CHOC wrapper).
 - The writer kept a deleted encoder when libFLAC refused the format, for example more than
   eight channels, and crashed on the first write (CHOC wrapper).
+- The writer let `tellp()` and `seekp()` throw after a failed write, through libFLAC and out
+  of its destructor, which ended the program. Its callbacks now return the failure to
+  libFLAC and `appendFrames` reports it (CHOC wrapper).
 
 `choc_AudioFileFormat_Ogg.h`, in the same folder, differs in one place: chained streams may
 have different channel counts, and the reader took the count of the first one for all of

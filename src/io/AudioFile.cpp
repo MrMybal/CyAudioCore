@@ -342,10 +342,11 @@ struct AudioFileWriter::State {
         next->d.resize(info.channels);
         next->stream = stream;
         next->writer = plan.codec->createWriter(std::move(stream), std::move(plan.properties));
-        if (!next->writer)
-            return Status::unsupported_format;
+        // First: a codec that could not write its header has no writer either.
         if (next->streamFailed())
             return Status::io_error;
+        if (!next->writer)
+            return Status::unsupported_format;
         out = std::move(next);
         return Status::ok;
     }

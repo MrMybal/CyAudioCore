@@ -562,6 +562,7 @@ void flacRefusals() {
 // already exist (header finalisation) keeps working, as it does on a real device.
 struct LimitedBuffer : std::stringbuf {
     std::streamsize limit;
+    bool seekable = true; // A file that cannot write its pending bytes cannot seek either.
     explicit LimitedBuffer(std::streamsize bytes)
         : std::stringbuf(std::ios::in | std::ios::out | std::ios::binary), limit(bytes) {}
     std::streamsize xsputn(const char* s, std::streamsize n) override {
@@ -573,6 +574,9 @@ struct LimitedBuffer : std::stringbuf {
         if (std::streamsize(pptr() - pbase()) + 1 > limit)
             return traits_type::eof();
         return std::stringbuf::overflow(c);
+    }
+    pos_type seekpos(pos_type position, std::ios_base::openmode mode) override {
+        return seekable ? std::stringbuf::seekpos(position, mode) : pos_type(off_type(-1));
     }
 };
 void writeFailures() {
@@ -609,6 +613,50 @@ void writeFailures() {
         if (format == AudioFileFormat::wav || format == AudioFileFormat::aiff ||
             format == AudioFileFormat::caf)
             require(failures == 511, "PCM write failure reported by the write that failed");
+    }
+}
+// One block is less than a FLAC frame: the encoders write most of it, or all, while closing.
+// A failure there must not leave a destructor as an exception, which ends the program.
+void lateWriteFailures() {
+    AudioBuffer<float> block;
+    ok(block.resize(2, 1024));
+    std::uint32_t seed = 12345;
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        for (auto& x : block.block().channel(ch)) {
+            seed = seed * 1664525u + 1013904223u;
+            x = float(int(seed >> 8) % 20001 - 10000) / 16384;
+        }
+    for (const auto format : {AudioFileFormat::wav, AudioFileFormat::aiff, AudioFileFormat::caf,
+                              AudioFileFormat::flac, AudioFileFormat::oggVorbis}) {
+        AudioFileInfo info;
+        info.sampleRate = 48000;
+        info.channels = 2;
+        info.encoding =
+            format == AudioFileFormat::oggVorbis ? AudioEncoding::float32 : AudioEncoding::pcm16;
+        // Returns the size reached. A failure at any step has to be the result of close too.
+        const auto run = [&](std::streamsize limit, bool seekable, bool complete) {
+            LimitedBuffer buffer(limit);
+            AudioFileWriter writer;
+            auto status =
+                writer.open(std::make_shared<std::ostream>(&buffer), format, info, {}, 1024);
+            require(status == Status::ok || (status == Status::io_error && !complete),
+                    "open on a failing stream is an I/O error");
+            if (status == Status::ok) {
+                buffer.seekable = seekable;
+                status = writer.write(AudioBlock<const float>(block.block()));
+                require(status == Status::ok || (status == Status::io_error && !complete),
+                        "write on a failing stream is an I/O error");
+                require(writer.close() == (complete ? Status::ok : Status::io_error),
+                        "close reports a failure of the last bytes");
+            }
+            return std::streamsize(buffer.str().size());
+        };
+        const auto size = run(1 << 20, true, true);
+        require(size > 1024, "complete file");
+        for (std::streamsize limit = 0; limit < size; limit += limit < 128 ? 1 : 61)
+            (void)run(limit, true, false);
+        if (format != AudioFileFormat::oggVorbis) // Ogg never goes back to its header.
+            (void)run(1 << 20, false, false);
     }
 }
 void qualities() {
@@ -1015,6 +1063,7 @@ void ioRegression() {
     changingStreams();
     flacRefusals();
     writeFailures();
+    lateWriteFailures();
     qualities();
     atomicPaths();
     rf64Writer();
